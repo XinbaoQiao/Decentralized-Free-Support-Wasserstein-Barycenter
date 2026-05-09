@@ -2,7 +2,6 @@
 
 # Decentralized Free-Support Wasserstein Barycenter
 
-### Interpolate-then-Gossip for aligned-support decentralized barycenter computation
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square)
 ![Core](https://img.shields.io/badge/Core-NumPy%20%2B%20POT-4c8bf5?style=flat-square)
