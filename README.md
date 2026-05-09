@@ -81,10 +81,12 @@ Not included by design: datasets, model weights, output directories, local exper
 | Local measures | finite weighted point clouds |
 | Support weights | fixed uniform barycenter weights |
 | Initialization | deterministic shared random support, same seed for all nodes |
-| OT solvers | POT EMD by default, optional Sinkhorn |
+| OT solvers | POT EMD by default and recommended for v1; optional Sinkhorn with marginal checks and EMD fallback |
 | Graphs | ring, grid, random connected, fully connected |
 | Mixing | Metropolis weights for undirected doubly-stochastic gossip |
 | Diagnostics | consensus, update residuals, local interpolation residual, local W2 objective estimate, dense/message equivalence |
+
+The default config uses `ot.solver: emd`. Sinkhorn is available for experiments, but v1 treats EMD as the recommended correctness-first solver because the interpolation step divides by fixed barycenter marginals.
 
 ## Quick Start
 

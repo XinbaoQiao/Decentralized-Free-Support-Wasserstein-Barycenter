@@ -13,6 +13,8 @@ from decentralized_wb.interpolate import interpolate_support
 from decentralized_wb.metrics import compute_round_metrics
 from decentralized_wb.mixing import build_mixing_matrix
 
+MIXING_TOL = 1e-10
+
 
 @dataclass
 class RunnerState:
@@ -45,6 +47,24 @@ def _constant_eta(eta: float) -> Callable[[int], float]:
     return schedule
 
 
+def _validate_mixing_matrix(mixing_matrix: np.ndarray, num_nodes: int, tol: float = MIXING_TOL) -> np.ndarray:
+    mixing = np.asarray(mixing_matrix, dtype=np.float64)
+    expected_shape = (int(num_nodes), int(num_nodes))
+    if mixing.shape != expected_shape:
+        raise ValueError(f"mixing_matrix must have shape [K, K], got {mixing.shape}")
+    if not np.all(np.isfinite(mixing)):
+        raise ValueError("mixing_matrix must contain only finite values")
+    if not np.allclose(mixing.sum(axis=1), np.ones(int(num_nodes)), atol=float(tol)):
+        raise ValueError("mixing_matrix must be row-stochastic")
+    if not np.allclose(mixing.sum(axis=0), np.ones(int(num_nodes)), atol=float(tol)):
+        raise ValueError("mixing_matrix must be column-stochastic")
+    if np.any(mixing < -float(tol)):
+        raise ValueError("mixing_matrix must be nonnegative")
+    if not np.allclose(mixing, mixing.T, atol=float(tol)):
+        raise ValueError("v1 requires a symmetric mixing_matrix")
+    return np.clip(mixing, 0.0, None)
+
+
 class InterpolateThenGossipRunner:
     """Synchronous Interpolate-then-Gossip runner."""
 
@@ -68,9 +88,7 @@ class InterpolateThenGossipRunner:
             raise ValueError("initial_support must have shape [m, d]")
         if any(measure.dimension != support.shape[1] for measure in measures):
             raise ValueError("all measures must match initial support dimension")
-        mixing = np.asarray(mixing_matrix, dtype=np.float64)
-        if mixing.shape != (len(measures), len(measures)):
-            raise ValueError("mixing_matrix must have shape [K, K]")
+        mixing = _validate_mixing_matrix(mixing_matrix, num_nodes=len(measures))
         if int(gossip_steps) < 0:
             raise ValueError("gossip_steps must be nonnegative")
         if int(rounds) < 0:

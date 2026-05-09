@@ -22,5 +22,7 @@ mixing:
   gossip_steps: 2
 
 ot:
+  # v1 recommends emd for correctness-first runs. sinkhorn is optional and
+  # falls back to emd when its returned plan fails marginal checks.
   solver: emd
   sinkhorn_reg: 0.01

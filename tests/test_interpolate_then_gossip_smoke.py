@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from decentralized_wb.distributions import DiscreteMeasure
 from decentralized_wb.runner import InterpolateThenGossipRunner
@@ -59,3 +60,55 @@ def test_fully_connected_uniform_l1_has_zero_consensus_after_gossip():
     consensus = result.history[-1].metrics["consensus_residual"]
 
     assert consensus < 1e-20
+
+
+def test_runner_rejects_invalid_mixing_matrix():
+    measures = _toy_measures(K=2)
+    initial_support = np.zeros((2, 2), dtype=np.float64)
+
+    bad_row = np.array([[0.8, 0.1], [0.5, 0.5]], dtype=np.float64)
+    with pytest.raises(ValueError, match="row-stochastic"):
+        InterpolateThenGossipRunner(
+            measures=measures,
+            initial_support=initial_support,
+            mixing_matrix=bad_row,
+            gossip_steps=1,
+            rounds=1,
+        )
+
+    bad_column = np.array([[0.2, 0.8], [0.2, 0.8]], dtype=np.float64)
+    with pytest.raises(ValueError, match="column-stochastic"):
+        InterpolateThenGossipRunner(
+            measures=measures,
+            initial_support=initial_support,
+            mixing_matrix=bad_column,
+            gossip_steps=1,
+            rounds=1,
+        )
+
+    negative = np.array([[1.1, -0.1], [-0.1, 1.1]], dtype=np.float64)
+    with pytest.raises(ValueError, match="nonnegative"):
+        InterpolateThenGossipRunner(
+            measures=measures,
+            initial_support=initial_support,
+            mixing_matrix=negative,
+            gossip_steps=1,
+            rounds=1,
+        )
+
+    asymmetric = np.array(
+        [
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+        ],
+        dtype=np.float64,
+    )
+    with pytest.raises(ValueError, match="symmetric"):
+        InterpolateThenGossipRunner(
+            measures=_toy_measures(K=3),
+            initial_support=np.zeros((2, 2), dtype=np.float64),
+            mixing_matrix=asymmetric,
+            gossip_steps=1,
+            rounds=1,
+        )

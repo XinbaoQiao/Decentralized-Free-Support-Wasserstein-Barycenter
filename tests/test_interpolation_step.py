@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+import decentralized_wb.ot_solver as ot_solver
 from decentralized_wb.distributions import DiscreteMeasure
 from decentralized_wb.initialization import initialize_support
 from decentralized_wb.interpolate import barycentric_projection, interpolate_support
@@ -74,3 +75,21 @@ def test_invalid_eta_fails_clearly():
     measure = DiscreteMeasure(np.array([[0.0]]), np.array([1.0]))
     with pytest.raises(ValueError, match="eta"):
         interpolate_support(np.array([[0.0]]), measure, np.array([1.0]), eta=1.5)
+
+
+def test_sinkhorn_plan_with_bad_marginals_falls_back_to_emd(monkeypatch):
+    measure = DiscreteMeasure(
+        support=np.array([[0.0], [2.0]]),
+        weights=np.array([0.5, 0.5]),
+    )
+    support = np.array([[0.0], [2.0]])
+    weights = np.array([0.5, 0.5])
+
+    def fake_sinkhorn(*_args, **_kwargs):
+        return np.array([[1.0, 0.0], [0.0, 0.0]], dtype=np.float64)
+
+    monkeypatch.setattr(ot_solver.ot, "sinkhorn", fake_sinkhorn)
+    plan = compute_ot_plan(support, weights, measure, solver="sinkhorn", marginal_tol=1e-8)
+
+    assert np.allclose(plan.sum(axis=0), measure.weights, atol=1e-10)
+    assert np.allclose(plan.sum(axis=1), weights, atol=1e-10)

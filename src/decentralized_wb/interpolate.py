@@ -32,7 +32,7 @@ def barycentric_projection(
         raise ValueError("local_support must have shape [n, d] matching plan columns")
     weights = normalize_weights(bary_weights, coupling.shape[0], name="bary_weights")
     row_mass = coupling.sum(axis=1)
-    if not np.allclose(row_mass, weights, atol=float(tol)):
+    if not np.allclose(row_mass, weights, atol=float(tol), rtol=float(tol)):
         raise ValueError("OT plan row marginals do not match barycenter weights")
     return (coupling @ support) / weights[:, None]
 
