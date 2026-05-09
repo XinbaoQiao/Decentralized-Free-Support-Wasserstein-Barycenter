@@ -1,0 +1,26 @@
+seed: 3407
+num_nodes: 4
+dimension: 2
+num_support: 3
+local_measure_size: 16
+rounds: 10
+
+eta:
+  schedule: constant
+  value: 0.5
+
+support_init:
+  method: random
+
+graph:
+  topology: ring
+  grid_shape: null
+  edge_prob: null
+
+mixing:
+  method: metropolis
+  gossip_steps: 2
+
+ot:
+  solver: emd
+  sinkhorn_reg: 0.01
