@@ -2,7 +2,6 @@
 
 # Decentralized Free-Support Wasserstein Barycenter
 
-
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square)
 ![Core](https://img.shields.io/badge/Core-NumPy%20%2B%20POT-4c8bf5?style=flat-square)
 ![Algorithm](https://img.shields.io/badge/Algorithm-Interpolate--then--Gossip-6c757d?style=flat-square)
@@ -20,7 +19,7 @@
 
 This repository contains a compact implementation of **decentralized free-support Wasserstein barycenter computation**. The v1 algorithm is intentionally narrow: each node computes a local Wasserstein interpolation against its private discrete measure, then exchanges only interpolated support locations with graph neighbors through synchronous gossip.
 
-The project does not implement BMPL, classification, prototype learning, few-shot evaluation, server-client federated training, differential privacy, partial participation, directed graphs, push-sum, asynchronous gossip, learnable support weights, or cross-node support matching.
+The current codebase focuses on this one computational workflow: deterministic shared initialization, local OT interpolation, message-passing gossip, and round-level diagnostics.
 
 ## Method
 
@@ -71,7 +70,7 @@ Dense `A^L @ Y` is provided only as an equivalence-test simulator. The runner us
 └── tests/
 ```
 
-Not included by design: datasets, model weights, output directories, local experiment logs, cache directories, private planning notes, and downstream application pipelines.
+Generated runtime assets should remain local and untracked, including datasets, model weights, output directories, logs, cache directories, and experiment dumps.
 
 ## Supported Building Blocks
 
@@ -121,16 +120,6 @@ Each runner round records:
 | `gossip_equivalence_error` | norm gap between message-passing gossip and dense simulator output |
 
 The estimated objective is a diagnostic. When it uses averaged support tensors, it relies on the v1 aligned-support-index assumption and is not a cross-node support-matching objective.
-
-## Reference Implementation
-
-A private read-only reference implementation was used to understand OT, Sinkhorn, barycentric projection, and interpolation patterns. Relevant repository-relative reference paths include:
-
-- `src/federated/client.py`
-- `src/federated/server.py`
-- `tools/compare_barycenter.py`
-
-No code in this repository depends on the reference implementation.
 
 <details>
 <summary>Reproducibility notes</summary>
