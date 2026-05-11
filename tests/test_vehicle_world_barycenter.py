@@ -28,6 +28,10 @@ def test_vehicle_dataset_returns_partial_3d_measures():
     assert "partial vehicle" in dataset.description.lower()
 
 
+def test_vehicle_world_default_topology_is_exponential():
+    assert vehicle_script.DEFAULT_TOPOLOGY == "exponential"
+
+
 def test_vehicle_simulation_caches_true_3d_supports():
     dataset = vehicle_script.make_vehicle_world_dataset(num_nodes=4, local_measure_size=48, seed=42)
 

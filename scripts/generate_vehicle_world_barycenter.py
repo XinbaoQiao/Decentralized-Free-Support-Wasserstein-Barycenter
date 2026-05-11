@@ -31,10 +31,23 @@ DEFAULT_NUM_SUPPORT = 384
 DEFAULT_LOCAL_MEASURE_SIZE = 768
 DEFAULT_ROUNDS = 24
 DEFAULT_GOSSIP_STEPS = 4
-DEFAULT_TOPOLOGY = "ring-plus-shortcuts"
+DEFAULT_TOPOLOGY = "exponential"
 DEFAULT_SOLVER = "sinkhorn"
 DEFAULT_SINKHORN_REG = 0.06
 DEFAULT_ETA = 0.10
+DEFAULT_FINAL_ORBIT_FRAMES = 28
+
+PALETTE = {
+    "ink": "#111827",
+    "muted": "#475569",
+    "light": "#e5e7eb",
+    "panel": "#f8fafc",
+    "edge_idle": "#cbd5e1",
+    "blue": "#2563eb",
+    "orange": "#f59e0b",
+    "rust": "#7c2d12",
+    "shadow": "#0f172a",
+}
 
 
 @dataclass(frozen=True)
@@ -411,6 +424,7 @@ def _configure_matplotlib() -> Any:
         {
             "font.family": "DejaVu Sans",
             "axes.linewidth": 1.0,
+            "axes.titleweight": "bold",
             "savefig.bbox": "tight",
             "savefig.pad_inches": 0.05,
         }
@@ -418,62 +432,167 @@ def _configure_matplotlib() -> Any:
     return plt
 
 
-def _set_3d_limits(ax: Any) -> None:
-    ax.set_xlim(-1.45, 1.45)
-    ax.set_ylim(-0.95, 0.95)
-    ax.set_zlim(-0.05, 1.35)
-    ax.set_box_aspect((2.9, 1.9, 1.4))
+def _hex_to_rgb(color: str) -> np.ndarray:
+    from matplotlib.colors import to_rgb
+
+    return np.asarray(to_rgb(color), dtype=np.float64)
 
 
-def _style_3d_axis(ax: Any, *, title: str, title_color: str = "#111827", azim: float = -55.0) -> None:
-    ax.set_title(title, loc="left", pad=8, fontsize=14, fontweight="bold", color=title_color)
-    _set_3d_limits(ax)
-    ax.view_init(elev=22.0, azim=float(azim))
+def _rgb_to_hex(rgb: np.ndarray) -> str:
+    values = np.clip(np.asarray(rgb, dtype=np.float64), 0.0, 1.0)
+    return "#{:02x}{:02x}{:02x}".format(*(int(round(255.0 * value)) for value in values))
+
+
+def _shade_color(color: str, intensity: float) -> str:
+    base = _hex_to_rgb(color)
+    light = np.ones(3, dtype=np.float64)
+    dark = _hex_to_rgb("#020617")
+    value = float(np.clip(intensity, 0.0, 1.0))
+    if value >= 0.62:
+        mix = (value - 0.62) / 0.38
+        return _rgb_to_hex((1.0 - mix) * base + mix * light)
+    mix = value / 0.62
+    return _rgb_to_hex((1.0 - mix) * dark + mix * base)
+
+
+def _camera_basis(*, azim: float, elev: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    az = np.deg2rad(float(azim))
+    el = np.deg2rad(float(elev))
+    forward = np.asarray([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], dtype=np.float64)
+    right = np.asarray([-np.sin(az), np.cos(az), 0.0], dtype=np.float64)
+    right = right / max(float(np.linalg.norm(right)), 1e-12)
+    up = np.cross(right, forward)
+    up = up / max(float(np.linalg.norm(up)), 1e-12)
+    return right, up, forward
+
+
+def _project_vehicle_points(points: np.ndarray, *, azim: float, elev: float) -> tuple[np.ndarray, np.ndarray]:
+    values = np.asarray(points, dtype=np.float64)
+    center = np.asarray([0.0, 0.0, 0.52], dtype=np.float64)
+    right, up, forward = _camera_basis(azim=float(azim), elev=float(elev))
+    shifted = values - center
+    projected = np.column_stack([shifted @ right, shifted @ up])
+    depth = shifted @ forward
+    return projected, depth
+
+
+def _vehicle_projection_limits(*, azim: float, elev: float) -> tuple[float, float, float, float]:
+    xs = [-1.34, 1.34]
+    ys = [-0.76, 0.76]
+    zs = [-0.06, 1.24]
+    corners = np.asarray([[x, y, z] for x in xs for y in ys for z in zs], dtype=np.float64)
+    projected, _ = _project_vehicle_points(corners, azim=float(azim), elev=float(elev))
+    xmin, ymin = projected.min(axis=0)
+    xmax, ymax = projected.max(axis=0)
+    xpad = 0.055 * max(float(xmax - xmin), 1e-6)
+    ypad = 0.080 * max(float(ymax - ymin), 1e-6)
+    return float(xmin - xpad), float(xmax + xpad), float(ymin - ypad), float(ymax + ypad)
+
+
+def _style_projection_axis(
+    ax: Any,
+    *,
+    title: str,
+    title_color: str = PALETTE["ink"],
+    azim: float = -55.0,
+    elev: float = 22.0,
+    frame_color: str | None = None,
+) -> None:
+    xmin, xmax, ymin, ymax = _vehicle_projection_limits(azim=float(azim), elev=float(elev))
+    ax.set_title(title, loc="left", pad=10, fontsize=17, fontweight="bold", color=title_color)
+    ax.set_xlim(xmin, xmax)
+    ax.set_ylim(ymin, ymax)
+    ax.set_aspect("equal")
     ax.set_xticks([])
     ax.set_yticks([])
-    ax.set_zticks([])
-    ax.set_xlabel("")
-    ax.set_ylabel("")
-    ax.set_zlabel("")
-    ax.grid(False)
-    ax.xaxis.pane.set_alpha(0.0)
-    ax.yaxis.pane.set_alpha(0.0)
-    ax.zaxis.pane.set_alpha(0.0)
+    ax.set_facecolor("white")
+    if frame_color is None:
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        return
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_linewidth(2.3)
+        spine.set_edgecolor(frame_color)
 
 
-def _scatter_vehicle(
+def _draw_lit_vehicle_cloud(
     ax: Any,
     support: np.ndarray,
     *,
     color: str,
     alpha: float = 0.92,
-    size: float = 8.0,
+    size: float = 0.020,
     shadow: bool = True,
-    label: str | None = None,
+    azim: float = -55.0,
+    elev: float = 22.0,
+    max_points: int | None = None,
 ) -> None:
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Circle, Ellipse
+
     points = np.asarray(support, dtype=np.float64)
-    if shadow:
-        ax.scatter(
-            points[:, 0],
-            points[:, 1],
-            np.full(points.shape[0], -0.045),
-            s=max(float(size) * 1.15, 1.0),
-            c="#0f172a",
-            alpha=0.055,
-            linewidths=0.0,
-            depthshade=False,
+    if points.size == 0:
+        return
+    if max_points is not None and points.shape[0] > int(max_points):
+        ids = np.linspace(0, points.shape[0] - 1, int(max_points), dtype=int)
+        points = points[ids]
+
+    projected, depth = _project_vehicle_points(points, azim=float(azim), elev=float(elev))
+    order = np.argsort(depth)
+    projected = projected[order]
+    depth = depth[order]
+
+    depth_norm = (depth - float(depth.min())) / max(float(depth.max() - depth.min()), 1e-9)
+    ball_patches = []
+    ball_colors = []
+    highlight_patches = []
+    shadow_patches = []
+    radius_base = float(size)
+    for (x_value, y_value), value in zip(projected, depth_norm, strict=False):
+        radius = radius_base * (0.80 + 0.34 * float(value))
+        intensity = 0.50 + 0.38 * float(value)
+        ball_patches.append(Circle((float(x_value), float(y_value)), radius))
+        ball_colors.append(_shade_color(color, intensity))
+        highlight_patches.append(
+            Circle((float(x_value) - 0.27 * radius, float(y_value) + 0.28 * radius), 0.34 * radius)
         )
-    ax.scatter(
-        points[:, 0],
-        points[:, 1],
-        points[:, 2],
-        s=float(size),
-        c=color,
+        if shadow:
+            shadow_patches.append(
+                Ellipse(
+                    (float(x_value) + 0.15 * radius, float(y_value) - 0.38 * radius),
+                    width=1.50 * radius,
+                    height=0.52 * radius,
+                    angle=-12.0,
+                )
+            )
+
+    if shadow_patches:
+        shadows = PatchCollection(
+            shadow_patches,
+            facecolor=PALETTE["shadow"],
+            edgecolor="none",
+            alpha=0.075,
+            zorder=1,
+        )
+        ax.add_collection(shadows)
+    balls = PatchCollection(
+        ball_patches,
+        facecolors=ball_colors,
+        edgecolors="#0f172a",
+        linewidths=0.18,
         alpha=float(alpha),
-        linewidths=0.0,
-        depthshade=True,
-        label=label,
+        zorder=3,
     )
+    ax.add_collection(balls)
+    highlights = PatchCollection(
+        highlight_patches,
+        facecolor="white",
+        edgecolor="none",
+        alpha=0.34 * float(alpha),
+        zorder=4,
+    )
+    ax.add_collection(highlights)
 
 
 def _graph_layout(num_nodes: int) -> np.ndarray:
@@ -484,8 +603,8 @@ def _graph_layout(num_nodes: int) -> np.ndarray:
 def _draw_network_panel(ax: Any, adjacency: np.ndarray, *, phase: str) -> None:
     positions = _graph_layout(adjacency.shape[0])
     is_gossip = "gossip" in phase.lower()
-    edge_color = "#2563eb" if is_gossip else "#cbd5e1"
-    ax.set_title("A  Decentralized agents", loc="left", pad=8, fontsize=14, fontweight="bold", color="#111827")
+    edge_color = PALETTE["blue"] if is_gossip else PALETTE["edge_idle"]
+    ax.set_title("A  Exponential topology", loc="left", pad=10, fontsize=17, fontweight="bold", color=PALETTE["ink"])
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     ax.set_aspect("equal")
@@ -497,21 +616,21 @@ def _draw_network_panel(ax: Any, adjacency: np.ndarray, *, phase: str) -> None:
                     [positions[i, 0], positions[j, 0]],
                     [positions[i, 1], positions[j, 1]],
                     color=edge_color,
-                    linewidth=2.6,
-                    alpha=0.78,
+                    linewidth=3.0 if is_gossip else 2.3,
+                    alpha=0.86 if is_gossip else 0.78,
                     zorder=1,
                 )
-    node_color = "#f59e0b" if "local" in phase.lower() else "#111827"
-    ax.scatter(positions[:, 0], positions[:, 1], s=260, color="white", edgecolors=node_color, linewidths=2.2, zorder=3)
-    ax.scatter(positions[:, 0], positions[:, 1], s=74, color=node_color, zorder=4)
+    node_color = PALETTE["orange"] if "local" in phase.lower() else PALETTE["ink"]
+    ax.scatter(positions[:, 0], positions[:, 1], s=360, color="white", edgecolors=node_color, linewidths=2.6, zorder=3)
+    ax.scatter(positions[:, 0], positions[:, 1], s=98, color=node_color, zorder=4)
     ax.text(
         0.5,
         0.035,
-        "same ordered 3D support identities",
+        "ordered 3D support identities",
         ha="center",
         va="bottom",
-        fontsize=9,
-        color="#475569",
+        fontsize=11,
+        color=PALETTE["muted"],
         transform=ax.transAxes,
     )
 
@@ -528,15 +647,17 @@ def _draw_metric_curve(ax: Any, metrics: dict[str, Any], *, upto_round: int | No
     gap = _normalized_gap(objective_history, reference)
     rounds = np.arange(1, len(gap) + 1)
     visible = len(gap) if upto_round is None else max(1, min(int(upto_round), len(gap)))
-    ax.semilogy(rounds, gap, color="#cbd5e1", linewidth=2.2)
-    ax.semilogy(rounds[:visible], gap[:visible], color="#2563eb", linewidth=3.0)
-    ax.scatter([rounds[visible - 1]], [gap[visible - 1]], color="#2563eb", s=36, zorder=3)
-    ax.set_title("D  Normalized WB objective gap", loc="left", fontsize=13, fontweight="bold", color="#111827")
-    ax.set_xlabel("Round", fontsize=10, color="#475569")
-    ax.set_ylabel("Gap", fontsize=10, color="#475569")
-    ax.grid(True, color="#e5e7eb", linewidth=0.9)
-    ax.tick_params(labelsize=9, colors="#475569")
+    ax.semilogy(rounds, gap, color=PALETTE["edge_idle"], linewidth=2.4)
+    ax.semilogy(rounds[:visible], gap[:visible], color=PALETTE["blue"], linewidth=3.4)
+    ax.scatter([rounds[visible - 1]], [gap[visible - 1]], color=PALETTE["blue"], s=46, zorder=3)
+    ax.set_title("D  Normalized WB objective gap", loc="left", fontsize=15, fontweight="bold", color=PALETTE["ink"])
+    ax.set_xlabel("Round", fontsize=12, color=PALETTE["muted"])
+    ax.set_ylabel("Gap", fontsize=12, color=PALETTE["muted"])
+    ax.grid(True, color=PALETTE["light"], linewidth=1.0)
+    ax.tick_params(labelsize=10, colors=PALETTE["muted"])
     ax.set_xlim(1, max(1, len(gap)))
+    for spine in ax.spines.values():
+        spine.set_color(PALETTE["light"])
 
 
 def save_local_observations_png(dataset: VehicleWorldDataset, output_dir: Path, *, dpi: int) -> Path:
@@ -545,13 +666,21 @@ def save_local_observations_png(dataset: VehicleWorldDataset, output_dir: Path, 
     path = output_dir / "local_vehicle_observations.png"
     cols = min(3, len(dataset.measures))
     rows = int(np.ceil(len(dataset.measures) / float(cols)))
-    fig = plt.figure(figsize=(3.0 * cols, 2.75 * rows), dpi=int(dpi), facecolor="white")
+    fig = plt.figure(figsize=(3.35 * cols, 3.0 * rows), dpi=int(dpi), facecolor="white")
     for idx, measure in enumerate(dataset.measures):
-        ax = fig.add_subplot(rows, cols, idx + 1, projection="3d")
-        _style_3d_axis(ax, title=f"Agent {idx + 1}", azim=-55.0 + 360.0 * idx / max(len(dataset.measures), 1))
-        _scatter_vehicle(ax, measure.support, color="#111827", alpha=0.82, size=5.0)
-    fig.suptitle("Local Partial Vehicle Observations", fontsize=16, fontweight="bold", color="#111827", y=0.98)
-    fig.tight_layout()
+        ax = fig.add_subplot(rows, cols, idx + 1)
+        azim = -55.0 + 360.0 * idx / max(len(dataset.measures), 1)
+        _style_projection_axis(ax, title=f"Agent {idx + 1}", azim=azim)
+        _draw_lit_vehicle_cloud(
+            ax,
+            measure.support,
+            color=PALETTE["ink"],
+            alpha=0.82,
+            size=0.024,
+            azim=azim,
+            max_points=520,
+        )
+    fig.subplots_adjust(left=0.025, right=0.985, bottom=0.035, top=0.93, wspace=0.08, hspace=0.18)
     fig.savefig(path, dpi=int(dpi), facecolor="white")
     plt.close(fig)
     return path
@@ -571,34 +700,43 @@ def save_final_png(
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "vehicle_world_final.png"
     final_consensus = cache.rounds[-1].consensus_support
-    fig = plt.figure(figsize=(15.4, 7.2), dpi=int(dpi), facecolor="white")
-    grid = fig.add_gridspec(2, 3, height_ratios=[3.2, 1.0], width_ratios=[1.0, 1.32, 1.05], wspace=0.22, hspace=0.25)
+    azim = -58.0
+    fig = plt.figure(figsize=(16.6, 7.8), dpi=int(dpi), facecolor="white")
+    grid = fig.add_gridspec(2, 3, height_ratios=[3.45, 1.05], width_ratios=[0.92, 1.22, 1.22], wspace=0.12, hspace=0.24)
     ax_graph = fig.add_subplot(grid[0, 0])
     _draw_network_panel(ax_graph, cache.adjacency, phase="Final consensus")
 
-    ax_consensus = fig.add_subplot(grid[0, 1], projection="3d")
-    _style_3d_axis(ax_consensus, title="B  Network consensus vehicle estimate", title_color="#2563eb", azim=-58.0)
-    _scatter_vehicle(ax_consensus, final_consensus, color="#2563eb", alpha=0.90, size=7.0)
+    ax_reference = fig.add_subplot(grid[0, 1])
+    _style_projection_axis(
+        ax_reference,
+        title="B  Centralized WB reference",
+        title_color=PALETTE["blue"],
+        azim=azim,
+    )
+    _draw_lit_vehicle_cloud(ax_reference, reference.support, color=PALETTE["blue"], alpha=0.90, size=0.030, azim=azim)
 
-    ax_overlay = fig.add_subplot(grid[0, 2], projection="3d")
-    _style_3d_axis(ax_overlay, title="C  Consensus vs centralized WB ref", azim=-58.0)
-    _scatter_vehicle(ax_overlay, final_consensus, color="#2563eb", alpha=0.58, size=7.0, label="consensus")
-    if show_reference_overlay:
-        _scatter_vehicle(ax_overlay, reference.support, color="#f59e0b", alpha=0.46, size=6.5, shadow=False, label="centralized ref")
-    ax_overlay.legend(loc="upper left", frameon=False, fontsize=9)
+    ax_consensus = fig.add_subplot(grid[0, 2])
+    _style_projection_axis(
+        ax_consensus,
+        title="C  Network consensus estimate",
+        title_color=PALETTE["blue"],
+        azim=azim,
+    )
+    _draw_lit_vehicle_cloud(ax_consensus, final_consensus, color=PALETTE["blue"], alpha=0.90, size=0.030, azim=azim)
 
     ax_curve = fig.add_subplot(grid[1, :])
     _draw_metric_curve(ax_curve, metrics)
-    fig.suptitle("Vehicle World-Model Wasserstein Barycenter", fontsize=20, fontweight="bold", color="#111827", y=0.985)
+    fig.suptitle("Vehicle World-Model Wasserstein Barycenter", fontsize=24, fontweight="bold", color=PALETTE["ink"], y=0.985)
     fig.text(
-        0.99,
-        0.02,
+        0.985,
+        0.018,
         f"final gap {metrics['normalized_objective_gap']:.2e} | consensus-reference distance {metrics['final_consensus_reference_distance']:.3f}",
         ha="right",
         va="bottom",
-        fontsize=10,
-        color="#475569",
+        fontsize=11,
+        color=PALETTE["muted"],
     )
+    fig.subplots_adjust(left=0.062, right=0.985, bottom=0.085, top=0.90, wspace=0.12, hspace=0.24)
     fig.savefig(path, dpi=int(dpi), facecolor="white")
     plt.close(fig)
     return path
@@ -627,7 +765,7 @@ def _write_gif(path: Path, frames: list[Any], durations: list[int]) -> None:
     )
 
 
-def _animation_states(cache: CachedSimulation, reference: CentralizedVehicleReference) -> list[dict[str, Any]]:
+def _animation_states(cache: CachedSimulation, reference: CentralizedVehicleReference, *, final_orbit_frames: int) -> list[dict[str, Any]]:
     states: list[dict[str, Any]] = [
         {
             "phase": "Initialization",
@@ -635,8 +773,8 @@ def _animation_states(cache: CachedSimulation, reference: CentralizedVehicleRefe
             "completed_round": 0,
             "supports": cache.initial_supports,
             "consensus": cache.initial_supports.mean(axis=0),
-            "overlay": False,
-            "duration": 1400,
+            "azim": -58.0,
+            "duration": 1800,
         }
     ]
     for idx, item in enumerate(cache.rounds, start=1):
@@ -647,8 +785,8 @@ def _animation_states(cache: CachedSimulation, reference: CentralizedVehicleRefe
                 "completed_round": max(1, idx),
                 "supports": item.after_local,
                 "consensus": item.after_local.mean(axis=0),
-                "overlay": False,
-                "duration": 950,
+                "azim": -58.0,
+                "duration": 560,
             }
         )
         states.append(
@@ -658,22 +796,24 @@ def _animation_states(cache: CachedSimulation, reference: CentralizedVehicleRefe
                 "completed_round": idx,
                 "supports": item.after_gossip,
                 "consensus": item.consensus_support,
-                "overlay": False,
-                "duration": 1050,
+                "azim": -58.0,
+                "duration": 660,
             }
         )
-    states.append(
-        {
-            "phase": "Centralized reference overlay",
-            "round": len(cache.rounds),
-            "completed_round": len(cache.rounds),
-            "supports": cache.rounds[-1].after_gossip,
-            "consensus": cache.rounds[-1].consensus_support,
-            "overlay": True,
-            "reference": reference.support,
-            "duration": 2400,
-        }
-    )
+    frames = max(1, int(final_orbit_frames))
+    for orbit_idx in range(frames):
+        angle = -58.0 + 360.0 * float(orbit_idx) / float(frames)
+        states.append(
+            {
+                "phase": "Final synchronized rotation",
+                "round": len(cache.rounds),
+                "completed_round": len(cache.rounds),
+                "supports": cache.rounds[-1].after_gossip,
+                "consensus": cache.rounds[-1].consensus_support,
+                "azim": angle,
+                "duration": 95 if orbit_idx < frames - 1 else 1500,
+            }
+        )
     return states
 
 
@@ -690,45 +830,58 @@ def _render_animation_frame(
 ) -> Any:
     plt = _configure_matplotlib()
     phase = str(state["phase"])
-    phase_color = "#f59e0b" if "local" in phase.lower() else "#2563eb" if "gossip" in phase.lower() else "#111827"
-    if "reference" in phase.lower():
-        phase_color = "#7c2d12"
-    azim = -58.0 + (2.2 * float(frame_idx) if camera_orbit else 0.0)
-    fig = plt.figure(figsize=(15.4, 7.2), dpi=int(dpi), facecolor="white")
-    grid = fig.add_gridspec(2, 3, height_ratios=[3.2, 1.0], width_ratios=[1.0, 1.32, 1.05], wspace=0.22, hspace=0.25)
+    phase_color = PALETTE["orange"] if "local" in phase.lower() else PALETTE["blue"] if "gossip" in phase.lower() else PALETTE["ink"]
+    if "rotation" in phase.lower():
+        phase_color = PALETTE["blue"]
+    azim = float(state.get("azim", -58.0))
+    if not camera_orbit and "rotation" in phase.lower():
+        azim = -58.0
+    fig = plt.figure(figsize=(16.6, 7.8), dpi=int(dpi), facecolor="white")
+    grid = fig.add_gridspec(2, 3, height_ratios=[3.45, 1.05], width_ratios=[0.92, 1.22, 1.22], wspace=0.12, hspace=0.24)
 
     ax_graph = fig.add_subplot(grid[0, 0])
     _draw_network_panel(ax_graph, cache.adjacency, phase=phase)
 
-    ax_consensus = fig.add_subplot(grid[0, 1], projection="3d")
-    _style_3d_axis(ax_consensus, title="B  Network consensus vehicle estimate", title_color="#2563eb", azim=azim)
-    central_color = "#f59e0b" if "local" in phase.lower() else "#2563eb"
-    _scatter_vehicle(ax_consensus, state["consensus"], color=central_color, alpha=0.90, size=7.0)
+    ax_reference = fig.add_subplot(grid[0, 1])
+    _style_projection_axis(
+        ax_reference,
+        title="B  Centralized WB reference",
+        title_color=PALETTE["blue"],
+        azim=azim,
+    )
+    _draw_lit_vehicle_cloud(ax_reference, reference.support, color=PALETTE["blue"], alpha=0.90, size=0.030, azim=azim)
 
-    ax_overlay = fig.add_subplot(grid[0, 2], projection="3d")
-    _style_3d_axis(ax_overlay, title="C  Consensus vs centralized WB ref", azim=azim)
-    _scatter_vehicle(ax_overlay, state["consensus"], color="#2563eb", alpha=0.58, size=7.0, label="consensus")
-    if bool(state.get("overlay", False)) and show_reference_overlay:
-        _scatter_vehicle(ax_overlay, reference.support, color="#f59e0b", alpha=0.46, size=6.5, shadow=False, label="centralized ref")
-    ax_overlay.legend(loc="upper left", frameon=False, fontsize=9)
+    frame_color = PALETTE["orange"] if "local" in phase.lower() else None
+    ax_consensus = fig.add_subplot(grid[0, 2])
+    _style_projection_axis(
+        ax_consensus,
+        title="C  Network consensus estimate",
+        title_color=PALETTE["blue"],
+        azim=azim,
+        frame_color=frame_color,
+    )
+    _draw_lit_vehicle_cloud(ax_consensus, state["consensus"], color=PALETTE["blue"], alpha=0.90, size=0.030, azim=azim)
 
     ax_curve = fig.add_subplot(grid[1, :])
     _draw_metric_curve(ax_curve, metrics, upto_round=int(state["completed_round"]))
 
     if int(state["round"]) == 0:
         title = "Initialization: shared ordered 3D support"
+    elif "rotation" in phase.lower():
+        title = "Final synchronized rotation"
     else:
         title = f"Round {state['round']}/{len(cache.rounds)}: {phase}"
-    fig.suptitle(title, fontsize=20, fontweight="bold", color=phase_color, y=0.985)
+    fig.suptitle(title, fontsize=24, fontweight="bold", color=phase_color, y=0.985)
     fig.text(
-        0.99,
-        0.02,
+        0.985,
+        0.018,
         f"final gap {metrics['normalized_objective_gap']:.2e} | consensus-reference distance {metrics['final_consensus_reference_distance']:.3f}",
         ha="right",
         va="bottom",
-        fontsize=10,
-        color="#475569",
+        fontsize=11,
+        color=PALETTE["muted"],
     )
+    fig.subplots_adjust(left=0.062, right=0.985, bottom=0.085, top=0.90, wspace=0.12, hspace=0.24)
     image = _canvas_to_image(fig)
     plt.close(fig)
     return image
@@ -744,10 +897,15 @@ def save_animation_gif(
     fps: int,
     camera_orbit: bool,
     show_reference_overlay: bool,
+    final_orbit_frames: int,
 ) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "vehicle_world_barycenter.gif"
-    states = _animation_states(cache, reference)
+    states = _animation_states(
+        cache,
+        reference,
+        final_orbit_frames=int(final_orbit_frames) if bool(camera_orbit) else 1,
+    )
     base_duration = max(1, int(round(1000.0 / max(1, int(fps)))))
     frames = [
         _render_animation_frame(
@@ -811,9 +969,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--solver", choices=["sinkhorn", "emd"], default=DEFAULT_SOLVER)
     parser.add_argument("--sinkhorn-reg", type=float, default=DEFAULT_SINKHORN_REG)
     parser.add_argument("--dpi", type=int, default=160)
-    parser.add_argument("--fps", type=int, default=5)
+    parser.add_argument("--fps", type=int, default=8)
     parser.add_argument("--camera-orbit", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--show-reference-overlay", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--final-orbit-frames", type=int, default=DEFAULT_FINAL_ORBIT_FRAMES)
     parser.add_argument("--skip-animation", action="store_true")
     return parser
 
@@ -876,6 +1035,7 @@ def main() -> None:
             fps=args.fps,
             camera_orbit=bool(args.camera_orbit),
             show_reference_overlay=bool(args.show_reference_overlay),
+            final_orbit_frames=int(args.final_orbit_frames),
         )
     config: dict[str, Any] = {
         "seed": int(args.seed),
@@ -893,6 +1053,7 @@ def main() -> None:
         "fps": int(args.fps),
         "camera_orbit": bool(args.camera_orbit),
         "show_reference_overlay": bool(args.show_reference_overlay),
+        "final_orbit_frames": int(args.final_orbit_frames),
         "skip_animation": bool(args.skip_animation),
     }
     metrics_path = write_metrics_json(
