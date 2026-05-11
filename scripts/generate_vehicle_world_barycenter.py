@@ -34,6 +34,7 @@ DEFAULT_GOSSIP_STEPS = 4
 DEFAULT_TOPOLOGY = "ring-plus-shortcuts"
 DEFAULT_SOLVER = "sinkhorn"
 DEFAULT_SINKHORN_REG = 0.06
+DEFAULT_ETA = 0.10
 
 
 @dataclass(frozen=True)
@@ -244,7 +245,7 @@ def run_vehicle_world_simulation(
     topology: str = DEFAULT_TOPOLOGY,
     solver: str = DEFAULT_SOLVER,
     sinkhorn_reg: float = DEFAULT_SINKHORN_REG,
-    eta: float = 0.45,
+    eta: float = DEFAULT_ETA,
 ) -> tuple[CachedSimulation, np.ndarray]:
     """Run decentralized Interpolate-then-Gossip on true 3D vehicle measures."""
 
@@ -805,7 +806,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
     parser.add_argument("--gossip-steps", type=int, default=DEFAULT_GOSSIP_STEPS)
     parser.add_argument("--centralized-rounds", type=int, default=16)
-    parser.add_argument("--eta", type=float, default=0.45)
+    parser.add_argument("--eta", type=float, default=DEFAULT_ETA)
     parser.add_argument("--topology", default=DEFAULT_TOPOLOGY)
     parser.add_argument("--solver", choices=["sinkhorn", "emd"], default=DEFAULT_SOLVER)
     parser.add_argument("--sinkhorn-reg", type=float, default=DEFAULT_SINKHORN_REG)
