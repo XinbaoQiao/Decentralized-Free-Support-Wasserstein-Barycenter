@@ -56,7 +56,7 @@ def _make_synthetic_measures(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run Interpolate-then-Gossip on synthetic measures.")
+    parser = argparse.ArgumentParser(description="Run a synchronous decentralized barycenter variant on synthetic measures.")
     parser.add_argument(
         "--config",
         type=Path,
@@ -76,6 +76,8 @@ def main() -> None:
     eta_cfg = dict(config.get("eta", {}))
     init_cfg = dict(config.get("support_init", {}))
     ot_cfg = dict(config.get("ot", {}))
+    algorithm_cfg = dict(config.get("algorithm", {}))
+    algorithm_variant = str(algorithm_cfg.get("variant", "interpolate_then_gossip"))
 
     measures = _make_synthetic_measures(
         seed=seed,
@@ -106,11 +108,13 @@ def main() -> None:
         solver=str(ot_cfg.get("solver", "emd")),
         sinkhorn_reg=float(ot_cfg.get("sinkhorn_reg", 1e-2)),
         support_init_method=str(init_cfg.get("method", "random")),
+        algorithm_variant=algorithm_variant,
     )
     result = runner.run()
     payload = {
         "config": {
             "seed": seed,
+            "algorithm_variant": runner.algorithm_variant,
             "num_nodes": num_nodes,
             "dimension": dimension,
             "num_support": num_support,
@@ -123,7 +127,7 @@ def main() -> None:
         },
         "mixing_diagnostics": check_mixing_matrix(mixing, adjacency=adjacency),
         "round_metrics": [
-            {"round": item.round_idx, "eta": item.eta, **item.metrics}
+            {"round": item.round_idx, "algorithm_variant": item.algorithm_variant, "eta": item.eta, **item.metrics}
             for item in result.history
         ],
         "final_round": result.final_state.round_idx,

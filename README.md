@@ -4,10 +4,10 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square)
 ![Core](https://img.shields.io/badge/Core-NumPy%20%2B%20POT-4c8bf5?style=flat-square)
-![Algorithm](https://img.shields.io/badge/Algorithm-Interpolate--then--Gossip-6c757d?style=flat-square)
+![Algorithm](https://img.shields.io/badge/Algorithm-Synchronous%20Gossip%20Variants-6c757d?style=flat-square)
 ![Scope](https://img.shields.io/badge/Scope-Research%20Code-2f855a?style=flat-square)
 
-`local discrete measures` -> `local OT interpolation` -> `neighbor message passing` -> `decentralized barycenter estimates`
+`local discrete measures` -> `OT support updates` -> `neighbor message passing` -> `decentralized barycenter estimates`
 
 [Overview](#overview) • [Method](#method) • [Repository Scope](#repository-scope) • [Quick Start](#quick-start) • [Diagnostics](#diagnostics)
 
@@ -17,18 +17,15 @@
 
 ## Overview
 
-This repository contains a compact implementation of **decentralized free-support Wasserstein barycenter computation**. The v1 algorithm is intentionally narrow: each node computes a local Wasserstein interpolation against its private discrete measure, then exchanges only interpolated support locations with graph neighbors through synchronous gossip.
+This repository contains a compact implementation of **decentralized free-support Wasserstein barycenter computation**. The code supports synchronous gossip variants where each node combines local Wasserstein interpolation against its private discrete measure with graph-neighbor support averaging.
 
-The current codebase focuses on this one computational workflow: deterministic shared initialization, local OT interpolation, message-passing gossip, and round-level diagnostics.
+The current codebase focuses on deterministic shared initialization, local OT interpolation, message-passing gossip, variant-controlled update order, and round-level diagnostics.
 
 ## Method
 
 ```text
 shared random support Z0
-  -> per-node OT plan to local measure
-  -> barycentric projection
-  -> local interpolation Y_i
-  -> L rounds of neighbor message-passing gossip
+  -> synchronous variant step
   -> per-node barycenter estimate B_i
 ```
 
@@ -42,11 +39,22 @@ shared random support Z0
 | Message-passing gossip | `gossip_message_passing(...)` in `src/decentralized_wb/gossip.py` |
 | End-to-end orchestration | `InterpolateThenGossipRunner` in `src/decentralized_wb/runner.py` |
 
+### Algorithm Variants
+
+The `algorithm.variant` config controls the synchronous update order:
+
+| Variant | Round update |
+|---|---|
+| `interpolate_then_gossip` | local OT interpolation produces `Y_i`, then nodes gossip `Y_i` for `L` rounds |
+| `gossip_then_interpolate` | nodes gossip current supports for `L` rounds, then each node runs local OT interpolation |
+
+The default remains `interpolate_then_gossip`.
+
 ### Communication Semantics
 
-Nodes communicate only interpolated support tensors `Y_i` with shape `[m, d]` to graph neighbors. Raw samples, local distributions, OT plans, and cost matrices remain local to each node.
+Nodes communicate only support tensors with shape `[m, d]` to graph neighbors. For `interpolate_then_gossip`, the communicated tensor is the interpolated support `Y_i`. For `gossip_then_interpolate`, the communicated tensor is the current support before local interpolation. Raw samples, local distributions, OT plans, and cost matrices remain local to each node.
 
-Dense `A^L @ Y` is provided only as an equivalence-test simulator. The runner uses message-passing gossip as the main update path.
+Dense `A^L @ support_stack` is provided only as an equivalence-test simulator. The runner uses message-passing gossip as the main update path.
 
 ## Repository Scope
 
@@ -80,6 +88,7 @@ Generated runtime assets should remain local and untracked, including datasets, 
 | Support weights | fixed uniform barycenter weights |
 | Initialization | deterministic shared random support, same seed for all nodes |
 | OT solvers | POT EMD by default and recommended for v1; optional Sinkhorn with marginal checks and EMD fallback |
+| Algorithm variants | `interpolate_then_gossip`, `gossip_then_interpolate` |
 | Graphs | ring, grid, random connected, fully connected |
 | Mixing | Metropolis weights for undirected doubly-stochastic gossip |
 | Diagnostics | consensus, update residuals, local interpolation residual, local W2 objective estimate, dense/message equivalence |
@@ -95,10 +104,17 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[test]"
 ```
 
-Run the default synthetic Interpolate-then-Gossip example:
+Run the default synthetic example:
 
 ```bash
 python scripts/run_interpolate_then_gossip.py --config configs/interpolate_then_gossip.yaml
+```
+
+Switch the update order by editing:
+
+```yaml
+algorithm:
+  variant: gossip_then_interpolate
 ```
 
 Run the test suite:

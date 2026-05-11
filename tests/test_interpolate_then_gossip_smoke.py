@@ -1,8 +1,16 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from decentralized_wb.distributions import DiscreteMeasure
 from decentralized_wb.runner import InterpolateThenGossipRunner
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _toy_measures(K=4):
@@ -113,3 +121,100 @@ def test_runner_rejects_invalid_mixing_matrix():
     )
     result = runner.run()
     assert len(result.history) == 1
+
+
+def test_runner_variant_selects_gossip_then_interpolate_order():
+    measures = [
+        DiscreteMeasure(support=np.array([[0.0]]), weights=np.array([1.0])),
+        DiscreteMeasure(support=np.array([[10.0]]), weights=np.array([1.0])),
+    ]
+    initial_support = np.array([[3.0]], dtype=np.float64)
+    uniform_mixing = np.full((2, 2), 0.5, dtype=np.float64)
+
+    interpolate_then_gossip = InterpolateThenGossipRunner(
+        measures=measures,
+        initial_support=initial_support,
+        mixing_matrix=uniform_mixing,
+        gossip_steps=1,
+        rounds=1,
+        eta=1.0,
+        algorithm_variant="interpolate_then_gossip",
+    ).run()
+    gossip_then_interpolate = InterpolateThenGossipRunner(
+        measures=measures,
+        initial_support=initial_support,
+        mixing_matrix=uniform_mixing,
+        gossip_steps=1,
+        rounds=1,
+        eta=1.0,
+        algorithm_variant="gossip_then_interpolate",
+    ).run()
+
+    assert interpolate_then_gossip.history[0].algorithm_variant == "interpolate_then_gossip"
+    assert gossip_then_interpolate.history[0].algorithm_variant == "gossip_then_interpolate"
+    assert gossip_then_interpolate.history[0].communication_payload_shape == (1, 1)
+    assert np.allclose(interpolate_then_gossip.history[0].next_supports[:, 0, 0], np.array([5.0, 5.0]))
+    assert np.allclose(gossip_then_interpolate.history[0].next_supports[:, 0, 0], np.array([0.0, 10.0]))
+
+
+def test_runner_rejects_unknown_algorithm_variant():
+    with pytest.raises(ValueError, match="algorithm_variant"):
+        InterpolateThenGossipRunner(
+            measures=_toy_measures(K=2),
+            initial_support=np.zeros((2, 2), dtype=np.float64),
+            mixing_matrix=np.full((2, 2), 0.5, dtype=np.float64),
+            gossip_steps=1,
+            rounds=1,
+            algorithm_variant="unknown_variant",
+        )
+
+
+def test_run_script_accepts_algorithm_variant_from_config(tmp_path):
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        """
+seed: 3407
+num_nodes: 2
+dimension: 1
+num_support: 1
+local_measure_size: 4
+rounds: 1
+
+algorithm:
+  variant: gossip_then_interpolate
+
+eta:
+  schedule: constant
+  value: 1.0
+
+support_init:
+  method: random
+
+graph:
+  topology: fully_connected
+  grid_shape: null
+  edge_prob: null
+
+mixing:
+  method: metropolis
+  gossip_steps: 1
+
+ot:
+  solver: emd
+  sinkhorn_reg: 0.01
+""",
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        [sys.executable, "scripts/run_interpolate_then_gossip.py", "--config", str(config_path)],
+        cwd=PROJECT_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["config"]["algorithm_variant"] == "gossip_then_interpolate"
+    assert payload["round_metrics"][0]["algorithm_variant"] == "gossip_then_interpolate"

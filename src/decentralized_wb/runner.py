@@ -14,6 +14,12 @@ from decentralized_wb.metrics import compute_round_metrics
 from decentralized_wb.mixing import build_mixing_matrix
 
 MIXING_TOL = 1e-10
+SUPPORTED_ALGORITHM_VARIANTS = frozenset(
+    {
+        "interpolate_then_gossip",
+        "gossip_then_interpolate",
+    }
+)
 
 
 @dataclass
@@ -26,6 +32,7 @@ class RunnerState:
 @dataclass(frozen=True)
 class RoundResult:
     round_idx: int
+    algorithm_variant: str
     eta: float
     previous_supports: np.ndarray
     interpolated_supports: np.ndarray
@@ -63,8 +70,16 @@ def _validate_mixing_matrix(mixing_matrix: np.ndarray, num_nodes: int, tol: floa
     return np.clip(mixing, 0.0, None)
 
 
+def _validate_algorithm_variant(algorithm_variant: str) -> str:
+    variant = str(algorithm_variant).strip().lower().replace("-", "_")
+    if variant not in SUPPORTED_ALGORITHM_VARIANTS:
+        supported = ", ".join(sorted(SUPPORTED_ALGORITHM_VARIANTS))
+        raise ValueError(f"algorithm_variant must be one of: {supported}")
+    return variant
+
+
 class InterpolateThenGossipRunner:
-    """Synchronous Interpolate-then-Gossip runner."""
+    """Synchronous decentralized barycenter runner."""
 
     def __init__(
         self,
@@ -78,6 +93,7 @@ class InterpolateThenGossipRunner:
         eta: float = 0.5,
         solver: str = "emd",
         sinkhorn_reg: float = 1e-2,
+        algorithm_variant: str = "interpolate_then_gossip",
     ) -> None:
         if not measures:
             raise ValueError("measures must be non-empty")
@@ -101,6 +117,7 @@ class InterpolateThenGossipRunner:
         self.eta_schedule = eta_schedule or _constant_eta(float(eta))
         self.solver = str(solver)
         self.sinkhorn_reg = float(sinkhorn_reg)
+        self.algorithm_variant = _validate_algorithm_variant(algorithm_variant)
         stacked = np.repeat(support[None, :, :], repeats=len(measures), axis=0)
         self.state = RunnerState(supports=stacked, weights=weights, round_idx=0)
 
@@ -122,6 +139,7 @@ class InterpolateThenGossipRunner:
         solver: str = "emd",
         sinkhorn_reg: float = 1e-2,
         support_init_method: str = "random",
+        algorithm_variant: str = "interpolate_then_gossip",
     ) -> "InterpolateThenGossipRunner":
         initial_support = initialize_support(
             seed=int(seed),
@@ -146,6 +164,7 @@ class InterpolateThenGossipRunner:
             eta=float(eta),
             solver=solver,
             sinkhorn_reg=float(sinkhorn_reg),
+            algorithm_variant=algorithm_variant,
         )
 
     def node_states(self) -> list[BarycenterState]:
@@ -158,20 +177,40 @@ class InterpolateThenGossipRunner:
         round_idx = int(self.state.round_idx)
         eta = float(self.eta_schedule(round_idx))
         previous = np.array(self.state.supports, dtype=np.float64, copy=True)
-        interpolated_results = [
-            interpolate_support(
-                previous[i],
-                self.measures[i],
-                self.state.weights,
-                eta,
-                solver=self.solver,
-                sinkhorn_reg=self.sinkhorn_reg,
-            )
-            for i in range(len(self.measures))
-        ]
-        # Only these [m, d] interpolated support tensors are passed to gossip.
-        interpolated = np.stack([result.interpolated_support for result in interpolated_results], axis=0)
-        next_supports = gossip_message_passing(interpolated, self.A, self.gossip_steps)
+        if self.algorithm_variant == "interpolate_then_gossip":
+            interpolation_base = previous
+            interpolated_results = [
+                interpolate_support(
+                    interpolation_base[i],
+                    self.measures[i],
+                    self.state.weights,
+                    eta,
+                    solver=self.solver,
+                    sinkhorn_reg=self.sinkhorn_reg,
+                )
+                for i in range(len(self.measures))
+            ]
+            interpolated = np.stack([result.interpolated_support for result in interpolated_results], axis=0)
+            gossip_input = interpolated
+            next_supports = gossip_message_passing(gossip_input, self.A, self.gossip_steps)
+        elif self.algorithm_variant == "gossip_then_interpolate":
+            gossip_input = previous
+            interpolation_base = gossip_message_passing(gossip_input, self.A, self.gossip_steps)
+            interpolated_results = [
+                interpolate_support(
+                    interpolation_base[i],
+                    self.measures[i],
+                    self.state.weights,
+                    eta,
+                    solver=self.solver,
+                    sinkhorn_reg=self.sinkhorn_reg,
+                )
+                for i in range(len(self.measures))
+            ]
+            interpolated = np.stack([result.interpolated_support for result in interpolated_results], axis=0)
+            next_supports = interpolated
+        else:
+            raise AssertionError(f"unhandled algorithm variant: {self.algorithm_variant}")
         metrics = compute_round_metrics(
             previous,
             interpolated,
@@ -182,6 +221,8 @@ class InterpolateThenGossipRunner:
             self.gossip_steps,
             solver=self.solver,
             sinkhorn_reg=self.sinkhorn_reg,
+            interpolation_base_supports=interpolation_base,
+            gossip_input_supports=gossip_input,
         )
         self.state = RunnerState(
             supports=np.asarray(next_supports, dtype=np.float64),
@@ -190,12 +231,13 @@ class InterpolateThenGossipRunner:
         )
         return RoundResult(
             round_idx=round_idx,
+            algorithm_variant=self.algorithm_variant,
             eta=eta,
             previous_supports=previous,
             interpolated_supports=interpolated,
             next_supports=np.asarray(next_supports, dtype=np.float64),
             metrics=metrics,
-            communication_payload_shape=tuple(interpolated.shape[1:]),
+            communication_payload_shape=tuple(gossip_input.shape[1:]),
         )
 
     def run(self) -> RunResult:

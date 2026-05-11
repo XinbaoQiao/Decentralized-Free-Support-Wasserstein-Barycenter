@@ -83,11 +83,15 @@ def compute_round_metrics(
     *,
     solver: str = "emd",
     sinkhorn_reg: float = 1e-2,
+    interpolation_base_supports: np.ndarray | None = None,
+    gossip_input_supports: np.ndarray | None = None,
 ) -> dict[str, float]:
+    interpolation_base = previous_supports if interpolation_base_supports is None else interpolation_base_supports
+    gossip_input = interpolated_supports if gossip_input_supports is None else gossip_input_supports
     return {
         "consensus_residual": consensus_residual(next_supports),
         "successive_update_residual": support_update_residual(next_supports, previous_supports),
-        "local_interpolation_residual": support_update_residual(interpolated_supports, previous_supports),
+        "local_interpolation_residual": support_update_residual(interpolated_supports, interpolation_base),
         "estimated_global_barycenter_objective": estimated_global_barycenter_objective(
             next_supports,
             weights,
@@ -95,5 +99,5 @@ def compute_round_metrics(
             solver=solver,
             sinkhorn_reg=sinkhorn_reg,
         ),
-        "gossip_equivalence_error": gossip_equivalence_error(interpolated_supports, A, L),
+        "gossip_equivalence_error": gossip_equivalence_error(gossip_input, A, L),
     }

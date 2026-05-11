@@ -5,6 +5,12 @@ num_support: 3
 local_measure_size: 16
 rounds: 10
 
+algorithm:
+  # Supported values:
+  # - interpolate_then_gossip
+  # - gossip_then_interpolate
+  variant: interpolate_then_gossip
+
 eta:
   schedule: constant
   value: 0.5
