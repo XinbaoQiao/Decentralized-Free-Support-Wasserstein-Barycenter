@@ -43,6 +43,8 @@ GOSSIP_ANIMATION_SUBFRAMES = 3
 LOCAL_INTERPOLATION_HOLD_MULTIPLIER = 3
 TOPOLOGY_INITIALIZATION_HOLD_MULTIPLIER = 10
 TOPOLOGY_GIF_MAX_FPS = 3
+TOPOLOGY_EXPORT_DPI_SCALE = 1.5
+TOPOLOGY_EXPORT_IMAGE_SCALE = 1.375
 OBJECTIVE_GAP_FLOOR = 1e-6
 PAPER_BG = "#f7f7f4"
 INK = "#171717"
@@ -124,7 +126,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--dpi",
         type=int,
         default=160,
-        help="Export DPI. Default produces 2560x1440 GIF frames for the 16:9 animation.",
+        help=(
+            "Export DPI. Default produces 2560x1440 GIF frames for the 16:9 animation; "
+            "topology animations are exported at 1.5x this DPI for sharper viewing."
+        ),
     )
     parser.add_argument("--fps", type=int, default=4)
     parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "outputs" / "demo_crescent")
@@ -334,12 +339,13 @@ def _draw_plain_graph(
 def _draw_topology_gallery(ax: Any, *, num_nodes: int, seed: int, active_topology: str) -> None:
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
+    ax.set_facecolor("white")
     ax.axis("off")
-    gap = 0.0
     width = 1.0 / float(len(TOPOLOGY_ORDER))
     for idx, topology in enumerate(TOPOLOGY_ORDER):
         left = idx * width
-        inset = ax.inset_axes([left, 0.01, width, 0.80], transform=ax.transAxes)
+        inset = ax.inset_axes([left, 0.005, width, 0.82], transform=ax.transAxes)
+        inset.set_facecolor("white")
         adjacency = _gallery_adjacency(topology, num_nodes, seed=seed)
         positions = _topology_positions(topology, num_nodes, seed=seed)
         positions = np.clip(0.5 + 1.30 * (positions - 0.5), 0.025, 0.975)
@@ -1186,7 +1192,7 @@ def _save_topology_gallery_png(
     topology_dir = output_dir / "topology_animations"
     topology_dir.mkdir(parents=True, exist_ok=True)
     path = topology_dir / "topology_gallery.png"
-    fig, ax = plt.subplots(figsize=(12.4, 2.02), dpi=int(dpi), constrained_layout=False, facecolor="white")
+    fig, ax = plt.subplots(figsize=(12.0, 2.02), dpi=int(dpi), constrained_layout=False, facecolor="white")
     ax.set_facecolor("white")
     fig.subplots_adjust(left=0.0, right=1.0, top=0.985, bottom=0.015)
     _draw_topology_gallery(
@@ -1195,7 +1201,7 @@ def _save_topology_gallery_png(
         seed=int(seed),
         active_topology=str(active_topology).lower().strip().replace("_", "-"),
     )
-    fig.savefig(path, dpi=int(dpi))
+    fig.savefig(path, dpi=int(dpi), facecolor="white", edgecolor="white")
     plt.close(fig)
     return path
 
@@ -1773,6 +1779,11 @@ def main() -> None:
     topology_key = str(args.topology).lower().strip().replace("_", "-")
     grid_shape = tuple(args.grid_shape) if args.grid_shape is not None else (_factor_grid_shape(args.num_nodes) if topology_key == "grid" else None)
     output_dir = args.output_dir
+    topology_dpi = max(int(args.dpi), int(round(float(args.dpi) * TOPOLOGY_EXPORT_DPI_SCALE)))
+    topology_image_size = max(
+        int(args.image_size),
+        int(round(float(args.image_size) * TOPOLOGY_EXPORT_IMAGE_SCALE)),
+    )
 
     dataset = make_shape_dataset(
         shape=args.shape,
@@ -1870,7 +1881,7 @@ def main() -> None:
         num_nodes=args.num_nodes,
         seed=args.seed,
         active_topology=args.topology,
-        dpi=args.dpi,
+        dpi=topology_dpi,
     )
     topology_animation_paths = _save_topology_animation_gifs(
         dataset_measures=dataset.measures,
@@ -1889,9 +1900,9 @@ def main() -> None:
         eta=eta,
         solver=args.solver,
         sinkhorn_reg=sinkhorn_reg,
-        image_size=args.image_size,
+        image_size=topology_image_size,
         bandwidth=bandwidth,
-        dpi=args.dpi,
+        dpi=topology_dpi,
         fps=args.fps,
     )
     fancy_wasserstein_paths = _save_fancy_wasserstein_gifs(
@@ -1919,6 +1930,8 @@ def main() -> None:
         "bandwidth": float(bandwidth),
         "dpi": int(args.dpi),
         "image_size": int(args.image_size),
+        "topology_animation_dpi": int(topology_dpi),
+        "topology_animation_image_size": int(topology_image_size),
         "uniform_atom_weights": True,
         "show_local_data": show_local_data,
     }
