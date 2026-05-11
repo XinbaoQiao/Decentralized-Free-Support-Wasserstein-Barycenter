@@ -67,6 +67,13 @@ def build_graph_topology(
         np.fill_diagonal(adjacency, 0.0)
         return adjacency
 
+    if topology == "star":
+        if n == 1:
+            return adjacency
+        adjacency[0, 1:] = 1.0
+        adjacency[1:, 0] = 1.0
+        return adjacency
+
     if topology == "grid":
         rows, cols = _validate_grid_shape(n, grid_shape)
         for r in range(rows):

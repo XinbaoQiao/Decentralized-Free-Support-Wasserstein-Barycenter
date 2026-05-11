@@ -60,8 +60,6 @@ def _validate_mixing_matrix(mixing_matrix: np.ndarray, num_nodes: int, tol: floa
         raise ValueError("mixing_matrix must be column-stochastic")
     if np.any(mixing < -float(tol)):
         raise ValueError("mixing_matrix must be nonnegative")
-    if not np.allclose(mixing, mixing.T, atol=float(tol)):
-        raise ValueError("v1 requires a symmetric mixing_matrix")
     return np.clip(mixing, 0.0, None)
 
 

@@ -43,6 +43,29 @@ def estimated_global_barycenter_objective(
     return float(np.mean(costs)) if costs else 0.0
 
 
+def estimated_consensus_barycenter_objective(
+    consensus_support: np.ndarray,
+    weights: np.ndarray,
+    measures: list[DiscreteMeasure],
+    *,
+    solver: str = "emd",
+    sinkhorn_reg: float = 1e-2,
+) -> float:
+    """Average OT cost from one consensus estimate to all local measures."""
+
+    support = np.asarray(consensus_support, dtype=np.float64)
+    if support.ndim != 2:
+        raise ValueError(f"consensus_support must have shape [m, d], got {support.shape}")
+    repeated = np.repeat(support[None, :, :], repeats=len(measures), axis=0)
+    return estimated_global_barycenter_objective(
+        repeated,
+        weights,
+        measures,
+        solver=solver,
+        sinkhorn_reg=sinkhorn_reg,
+    )
+
+
 def gossip_equivalence_error(Y: np.ndarray, A: np.ndarray, L: int) -> float:
     message = gossip_message_passing(Y, A, L)
     dense = dense_A_power_gossip(Y, A, L)

@@ -96,19 +96,20 @@ def test_runner_rejects_invalid_mixing_matrix():
             rounds=1,
         )
 
-    asymmetric = np.array(
+    asymmetric_but_doubly_stochastic = np.array(
         [
-            [0.0, 1.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [1.0, 0.0, 0.0],
+            [0.5, 0.0, 0.5],
+            [0.5, 0.5, 0.0],
+            [0.0, 0.5, 0.5],
         ],
         dtype=np.float64,
     )
-    with pytest.raises(ValueError, match="symmetric"):
-        InterpolateThenGossipRunner(
-            measures=_toy_measures(K=3),
-            initial_support=np.zeros((2, 2), dtype=np.float64),
-            mixing_matrix=asymmetric,
-            gossip_steps=1,
-            rounds=1,
-        )
+    runner = InterpolateThenGossipRunner(
+        measures=_toy_measures(K=3),
+        initial_support=np.zeros((2, 2), dtype=np.float64),
+        mixing_matrix=asymmetric_but_doubly_stochastic,
+        gossip_steps=1,
+        rounds=1,
+    )
+    result = runner.run()
+    assert len(result.history) == 1
