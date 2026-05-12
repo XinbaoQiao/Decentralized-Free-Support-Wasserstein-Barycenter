@@ -20,7 +20,9 @@ from decentralized_wb.visualization import build_demo_adjacency, build_demo_mixi
 
 DEFAULT_SEED = 42
 DEFAULT_NUM_NODES = 5
-DEFAULT_NUM_COMPONENTS = 4
+DEFAULT_SCENE = "single-peak"
+DEFAULT_NUM_COMPONENTS = 1
+MULTI_PEAK_COMPONENTS = 4
 DEFAULT_ROUNDS = 22
 DEFAULT_GOSSIP_STEPS = 4
 DEFAULT_TOPOLOGY = "exponential"
@@ -48,6 +50,7 @@ class MountainDataset:
     local_peak_parameters: np.ndarray
     local_densities: list[np.ndarray]
     description: str
+    scene: str
 
 
 @dataclass(frozen=True)
@@ -92,7 +95,7 @@ def make_density_grid(
     return np.meshgrid(xs, ys)
 
 
-def _base_peaks() -> np.ndarray:
+def _multi_base_peaks() -> np.ndarray:
     return np.asarray(
         [
             [-0.88, -0.58, 0.32, 0.25, 1.00],
@@ -104,6 +107,26 @@ def _base_peaks() -> np.ndarray:
     )
 
 
+def _single_peak_centers(num_nodes: int, *, seed: int) -> np.ndarray:
+    if int(num_nodes) == 5:
+        return np.asarray(
+            [
+                [-1.20, -0.20],
+                [-0.48, 1.10],
+                [0.78, 0.88],
+                [1.18, -0.52],
+                [-0.28, -1.26],
+            ],
+            dtype=np.float64,
+        )
+    rng = np.random.default_rng(int(seed))
+    phase = rng.uniform(-0.08, 0.08)
+    angles = phase + np.linspace(0.0, 2.0 * np.pi, int(num_nodes), endpoint=False)
+    radii = 1.12 + 0.12 * np.sin(2.0 * angles + 0.4)
+    centers = np.column_stack([radii * np.cos(angles), radii * np.sin(angles)])
+    return centers - centers.mean(axis=0, keepdims=True)
+
+
 def _normalize_peaks(peaks: np.ndarray) -> np.ndarray:
     values = np.asarray(peaks, dtype=np.float64).copy()
     values[..., 2:4] = np.clip(values[..., 2:4], 0.16, 0.72)
@@ -111,9 +134,14 @@ def _normalize_peaks(peaks: np.ndarray) -> np.ndarray:
     return values
 
 
-def _node_peaks(node_idx: int, num_nodes: int, *, seed: int) -> np.ndarray:
+def _single_node_peaks(node_idx: int, num_nodes: int, *, seed: int) -> np.ndarray:
+    center = _single_peak_centers(int(num_nodes), seed=int(seed))[int(node_idx)]
+    return np.asarray([[center[0], center[1], 0.34, 0.34, 1.0]], dtype=np.float64)
+
+
+def _multi_node_peaks(node_idx: int, num_nodes: int, *, seed: int) -> np.ndarray:
     rng = np.random.default_rng(int(seed) + 1997 * int(node_idx))
-    peaks = _base_peaks()
+    peaks = _multi_base_peaks()
     phase = 2.0 * np.pi * float(node_idx) / max(float(num_nodes), 1.0)
     drift = np.asarray([0.18 * np.cos(phase), 0.14 * np.sin(phase)], dtype=np.float64)
     values = peaks.copy()
@@ -123,6 +151,14 @@ def _node_peaks(node_idx: int, num_nodes: int, *, seed: int) -> np.ndarray:
     values[:, 4] *= 1.0 + rng.normal(0.0, 0.14, size=values.shape[0])
     values[(node_idx + 1) % values.shape[0], 4] *= 0.78
     return _normalize_peaks(values)
+
+
+def _make_local_peaks(scene: str, node_idx: int, num_nodes: int, *, seed: int) -> np.ndarray:
+    if scene == "single-peak":
+        return _single_node_peaks(node_idx, num_nodes, seed=seed)
+    if scene == "multi-peak":
+        return _multi_node_peaks(node_idx, num_nodes, seed=seed)
+    raise ValueError(f"unknown scene: {scene}")
 
 
 def density_from_peaks(peaks: np.ndarray, grid_x: np.ndarray, grid_y: np.ndarray) -> np.ndarray:
@@ -146,31 +182,56 @@ def make_mountain_dataset(
     num_nodes: int = DEFAULT_NUM_NODES,
     grid_size: int = DEFAULT_GRID_SIZE,
     seed: int = DEFAULT_SEED,
+    scene: str = DEFAULT_SCENE,
+    num_components: int | None = None,
     local_measure_size: int | None = None,
 ) -> MountainDataset:
     if int(num_nodes) <= 0:
         raise ValueError("num_nodes must be positive")
     _ = local_measure_size
+    scene = str(scene)
+    expected_components = DEFAULT_NUM_COMPONENTS if scene == "single-peak" else MULTI_PEAK_COMPONENTS
+    if num_components is not None and int(num_components) != expected_components:
+        raise ValueError(f"{scene} scene expects {expected_components} ordered Gaussian component(s)")
     grid_x, grid_y = make_density_grid(grid_size=int(grid_size))
-    local_peaks = np.stack([_node_peaks(idx, int(num_nodes), seed=int(seed)) for idx in range(int(num_nodes))], axis=0)
+    local_peaks = np.stack(
+        [_make_local_peaks(scene, idx, int(num_nodes), seed=int(seed)) for idx in range(int(num_nodes))],
+        axis=0,
+    )
     densities = [density_from_peaks(peaks, grid_x, grid_y) for peaks in local_peaks]
+    description = (
+        "Analytic continuous single-Gaussian mountain distributions. "
+        "With equal covariance, the W2 barycenter peak center is the average of local peak centers."
+        if scene == "single-peak"
+        else (
+            "Analytic continuous Gaussian-mixture mountain distributions. "
+            "The animation updates ordered peak parameters, not sampled particles."
+        )
+    )
     return MountainDataset(
         grid_x=grid_x,
         grid_y=grid_y,
         local_peak_parameters=local_peaks,
         local_densities=densities,
-        description=(
-            "Analytic continuous Gaussian-mixture mountain distributions. "
-            "The animation updates ordered peak parameters, not sampled particles."
-        ),
+        description=description,
+        scene=scene,
     )
 
 
-def make_initial_mountain_peaks(*, seed: int, num_components: int = DEFAULT_NUM_COMPONENTS) -> np.ndarray:
-    if int(num_components) != DEFAULT_NUM_COMPONENTS:
-        raise ValueError(f"this analytic demo expects {DEFAULT_NUM_COMPONENTS} ordered Gaussian components")
+def make_initial_mountain_peaks(
+    *,
+    seed: int,
+    num_components: int = DEFAULT_NUM_COMPONENTS,
+    scene: str = DEFAULT_SCENE,
+) -> np.ndarray:
+    if scene == "single-peak":
+        if int(num_components) != DEFAULT_NUM_COMPONENTS:
+            raise ValueError("single-peak scene expects 1 ordered Gaussian component")
+        return np.asarray([[-1.46, 1.32, 0.58, 0.58, 1.0]], dtype=np.float64)
+    if int(num_components) != MULTI_PEAK_COMPONENTS:
+        raise ValueError(f"multi-peak scene expects {MULTI_PEAK_COMPONENTS} ordered Gaussian components")
     rng = np.random.default_rng(int(seed))
-    values = _base_peaks().copy()
+    values = _multi_base_peaks().copy()
     values[:, :2] *= 0.32
     values[:, :2] += rng.normal(0.0, 0.035, size=(values.shape[0], 2))
     values[:, 2:4] = np.asarray([0.62, 0.58], dtype=np.float64)
@@ -190,6 +251,17 @@ def continuous_density_objective(
 ) -> float:
     density = density_from_peaks(peaks, dataset.grid_x, dataset.grid_y)
     return float(np.mean([np.mean(np.square(density - local_density)) for local_density in dataset.local_densities]))
+
+
+def ordered_gaussian_w2_objective(
+    peaks: np.ndarray,
+    dataset: MountainDataset,
+) -> float:
+    values = _normalize_peaks(peaks)
+    local = _normalize_peaks(dataset.local_peak_parameters)
+    mean_gap = np.sum(np.square(values[None, :, :2] - local[:, :, :2]), axis=2)
+    std_gap = np.sum(np.square(values[None, :, 2:4] - local[:, :, 2:4]), axis=2)
+    return float(np.mean(mean_gap + std_gap))
 
 
 def centralized_peak_reference(local_peak_parameters: np.ndarray) -> np.ndarray:
@@ -217,10 +289,10 @@ def run_continuous_mountain_simulation(
     adjacency = build_demo_adjacency(n, topology, seed=int(seed))
     mixing = build_demo_mixing_matrix(adjacency, topology)
     gossip_matrix = np.linalg.matrix_power(mixing, int(gossip_steps))
-    initial = make_initial_mountain_peaks(seed=int(seed), num_components=local.shape[1])
+    initial = make_initial_mountain_peaks(seed=int(seed), num_components=local.shape[1], scene=dataset.scene)
     current = np.repeat(initial[None, :, :], repeats=n, axis=0)
     reference = centralized_peak_reference(local)
-    reference_objective = continuous_density_objective(reference, dataset)
+    reference_objective = ordered_gaussian_w2_objective(reference, dataset)
     cached_rounds: list[ContinuousMountainRound] = []
     for round_idx in range(1, int(rounds) + 1):
         before_local = current.copy()
@@ -235,7 +307,7 @@ def run_continuous_mountain_simulation(
                 after_gossip=after_gossip,
                 consensus_peaks=consensus,
                 consensus_residual=continuous_consensus_residual(after_gossip),
-                continuous_objective=continuous_density_objective(consensus, dataset),
+                continuous_objective=ordered_gaussian_w2_objective(consensus, dataset),
             )
         )
         current = after_gossip
@@ -256,16 +328,20 @@ def _metrics(simulation: ContinuousMountainSimulation, *, config: dict[str, Any]
     return {
         "concept": "continuous_mountain_barycenter",
         "dimension": 2,
+        "scene": str(config["scene"]),
         "rendered_as": "analytic_continuous_3d_density_surface",
-        "algorithm": "continuous ordered Gaussian-mixture interpolate-then-gossip",
+        "algorithm": "continuous ordered Gaussian interpolate-then-gossip",
+        "objective_name": "ordered_diagonal_gaussian_w2_objective",
         "discrete_particle_rendering": False,
         "num_nodes": int(config["num_nodes"]),
         "num_components": int(config["num_components"]),
         "final_decentralized_objective": final_objective,
         "centralized_reference_objective": reference_objective,
         "normalized_objective_gap": float(max((final_objective - reference_objective) / max(abs(reference_objective), 1e-12), 0.0)),
-        "continuous_density_objective_history": [float(value) for value in objective_history],
+        "w2_objective_history": [float(value) for value in objective_history],
         "post_gossip_parameter_consensus_residuals": simulation.consensus_residuals.tolist(),
+        "initial_peak_centers": simulation.initial_peaks[0, :, :2].tolist(),
+        "reference_peak_centers": simulation.reference_peaks[:, :2].tolist(),
     }
 
 
@@ -332,7 +408,7 @@ def _draw_surface(ax: Any, grid_x: np.ndarray, grid_y: np.ndarray, density: np.n
 
 
 def _draw_curve(ax: Any, metrics: dict[str, Any], *, upto_round: int | None = None) -> None:
-    values = np.asarray(metrics["continuous_density_objective_history"], dtype=np.float64)
+    values = np.asarray(metrics["w2_objective_history"], dtype=np.float64)
     ref = float(metrics["centralized_reference_objective"])
     gap = np.maximum((values - ref) / max(abs(ref), 1e-12), 1e-8)
     rounds = np.arange(1, len(gap) + 1)
@@ -340,7 +416,7 @@ def _draw_curve(ax: Any, metrics: dict[str, Any], *, upto_round: int | None = No
     ax.semilogy(rounds, gap, color=PALETTE["edge"], linewidth=2.0)
     ax.semilogy(rounds[:visible], gap[:visible], color=PALETTE["blue"], linewidth=3.0)
     ax.scatter([rounds[visible - 1]], [gap[visible - 1]], color=PALETTE["blue"], s=36, zorder=4)
-    ax.set_title("Continuous density objective gap", loc="left", fontsize=12, fontweight="bold", color=PALETTE["ink"])
+    ax.set_title("Analytic W2 objective gap", loc="left", fontsize=12, fontweight="bold", color=PALETTE["ink"])
     ax.set_xlabel("Round", fontsize=10, color=PALETTE["muted"])
     ax.set_ylabel("Gap", fontsize=10, color=PALETTE["muted"])
     ax.grid(True, color=PALETTE["light"], linewidth=0.9)
@@ -360,7 +436,8 @@ def save_local_mountains_png(dataset: MountainDataset, output_dir: Path, *, dpi:
         ax = fig.add_subplot(rows, cols, idx + 1, projection="3d")
         _style_surface_axis(ax, title=f"Node {idx + 1}", azim=-58.0 + 10.0 * idx, fontsize=12)
         _draw_surface(ax, dataset.grid_x, dataset.grid_y, density)
-    fig.suptitle("Local Analytic Mountain Distributions", fontsize=18, fontweight="bold", color=PALETTE["ink"], y=0.98)
+    title = "Local Single-Peak Continuous Distributions" if dataset.scene == "single-peak" else "Local Analytic Mountain Distributions"
+    fig.suptitle(title, fontsize=18, fontweight="bold", color=PALETTE["ink"], y=0.98)
     fig.subplots_adjust(left=0.01, right=0.99, bottom=0.02, top=0.86, wspace=0.02, hspace=0.10)
     fig.savefig(path, dpi=int(dpi), facecolor="white")
     plt.close(fig)
@@ -384,10 +461,11 @@ def save_final_png(
     average_density = average_density / max(float(average_density.max()), 1e-12)
     fig = plt.figure(figsize=(15.8, 7.6), dpi=int(dpi), facecolor="white")
     grid = fig.add_gridspec(2, 3, height_ratios=[3.2, 1.05], width_ratios=[1.0, 1.15, 1.15], wspace=0.05, hspace=0.22)
+    local_title = "A  Local data: five single peaks" if dataset.scene == "single-peak" and len(dataset.local_densities) == 5 else "A  Local mountain average"
     panels = [
-        ("A  Local mountain average", average_density, PALETTE["ink"]),
+        (local_title, average_density, PALETTE["ink"]),
         ("B  Network consensus density", final_density, PALETTE["blue"]),
-        ("C  Centralized continuous reference", reference_density, PALETTE["blue"]),
+        ("C  Centralized W2 reference", reference_density, PALETTE["blue"]),
     ]
     for idx, (title, density, color) in enumerate(panels, start=1):
         ax = fig.add_subplot(grid[0, idx - 1], projection="3d")
@@ -395,7 +473,8 @@ def save_final_png(
         _draw_surface(ax, dataset.grid_x, dataset.grid_y, density)
     ax_curve = fig.add_subplot(grid[1, :])
     _draw_curve(ax_curve, metrics)
-    fig.suptitle("Continuous Mountain Wasserstein Barycenter", fontsize=22, fontweight="bold", color=PALETTE["ink"], y=0.985)
+    suptitle = "Single-Peak Continuous Wasserstein Barycenter" if dataset.scene == "single-peak" else "Continuous Mountain Wasserstein Barycenter"
+    fig.suptitle(suptitle, fontsize=22, fontweight="bold", color=PALETTE["ink"], y=0.985)
     fig.subplots_adjust(left=0.055, right=0.985, bottom=0.075, top=0.90, wspace=0.05, hspace=0.22)
     fig.savefig(path, dpi=int(dpi), facecolor="white")
     plt.close(fig)
@@ -488,10 +567,11 @@ def _render_animation_frame(
     local_average = local_average / max(float(local_average.max()), 1e-12)
     fig = plt.figure(figsize=(15.8, 8.1), dpi=int(dpi), facecolor="white")
     grid = fig.add_gridspec(2, 3, height_ratios=[3.35, 1.08], width_ratios=[1.0, 1.15, 1.15], wspace=0.05, hspace=0.24)
+    local_title = "Local data: five single peaks" if dataset.scene == "single-peak" and len(dataset.local_densities) == 5 else "Local mountain average"
     panels = [
-        ("Local mountain average", local_average, PALETTE["ink"]),
+        (local_title, local_average, PALETTE["ink"]),
         ("Network consensus density", current_density, PALETTE["blue"]),
-        ("Centralized continuous reference", reference_density, PALETTE["blue"]),
+        ("Centralized W2 reference", reference_density, PALETTE["blue"]),
     ]
     for idx, (title, density, color) in enumerate(panels, start=1):
         ax = fig.add_subplot(grid[0, idx - 1], projection="3d")
@@ -499,7 +579,8 @@ def _render_animation_frame(
         _draw_surface(ax, dataset.grid_x, dataset.grid_y, density)
     ax_curve = fig.add_subplot(grid[1, :])
     _draw_curve(ax_curve, metrics, upto_round=int(state["completed"]))
-    title = "Initialization: analytic Gaussian-mixture density" if int(state["round"]) == 0 else f"Round {state['round']}/{len(simulation.rounds)}: {phase}"
+    init_title = "Initialization: one shared Gaussian mountain" if dataset.scene == "single-peak" else "Initialization: analytic Gaussian-mixture density"
+    title = init_title if int(state["round"]) == 0 else f"Round {state['round']}/{len(simulation.rounds)}: {phase}"
     if "rotation" in phase.lower():
         title = "Final synchronized rotation"
     fig.suptitle(title, fontsize=22, fontweight="bold", color=phase_color, y=0.985)
@@ -559,7 +640,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "outputs" / "continuous_mountain_barycenter")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--num-nodes", type=int, default=DEFAULT_NUM_NODES)
-    parser.add_argument("--num-components", type=int, default=DEFAULT_NUM_COMPONENTS)
+    parser.add_argument("--scene", choices=["single-peak", "multi-peak"], default=DEFAULT_SCENE)
+    parser.add_argument("--num-components", type=int, default=None, help="Defaults to 1 for single-peak and 4 for multi-peak.")
     parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
     parser.add_argument("--gossip-steps", type=int, default=DEFAULT_GOSSIP_STEPS)
     parser.add_argument("--topology", default=DEFAULT_TOPOLOGY)
@@ -585,8 +667,11 @@ def main() -> None:
         num_nodes=args.num_nodes,
         grid_size=args.grid_size,
         seed=args.seed,
+        scene=args.scene,
+        num_components=args.num_components,
         local_measure_size=args.local_measure_size,
     )
+    effective_num_components = int(dataset.local_peak_parameters.shape[1])
     simulation = run_continuous_mountain_simulation(
         dataset,
         rounds=args.rounds,
@@ -598,7 +683,8 @@ def main() -> None:
     config: dict[str, Any] = {
         "seed": int(args.seed),
         "num_nodes": int(args.num_nodes),
-        "num_components": int(args.num_components),
+        "scene": str(args.scene),
+        "num_components": effective_num_components,
         "rounds": int(args.rounds),
         "gossip_steps": int(args.gossip_steps),
         "topology": str(args.topology),

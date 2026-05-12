@@ -20,7 +20,8 @@ mountain_script = importlib.import_module("generate_continuous_mountain_barycent
 def test_mountain_dataset_returns_continuous_density_grids():
     dataset = mountain_script.make_mountain_dataset(num_nodes=4, local_measure_size=64, grid_size=24, seed=42)
 
-    assert dataset.local_peak_parameters.shape == (4, 4, 5)
+    assert dataset.scene == "single-peak"
+    assert dataset.local_peak_parameters.shape == (4, 1, 5)
     assert len(dataset.local_densities) == 4
     assert dataset.grid_x.shape == (24, 24)
     assert dataset.grid_y.shape == (24, 24)
@@ -28,7 +29,7 @@ def test_mountain_dataset_returns_continuous_density_grids():
         assert density.shape == (24, 24)
         assert np.isfinite(density).all()
         assert 0.0 <= float(density.min()) <= float(density.max()) <= 1.0
-    assert "analytic continuous" in dataset.description.lower()
+    assert "single-gaussian" in dataset.description.lower()
 
 
 def test_density_from_peaks_is_normalized_analytic_surface():
@@ -50,10 +51,19 @@ def test_mountain_simulation_caches_ordered_peak_parameters():
         seed=42,
     )
 
-    assert cache.initial_peaks.shape == (4, 4, 5)
+    assert cache.initial_peaks.shape == (4, 1, 5)
     assert len(cache.rounds) == 2
-    assert cache.rounds[-1].consensus_peaks.shape == (4, 5)
+    assert cache.rounds[-1].consensus_peaks.shape == (1, 5)
     assert np.isfinite(cache.objective_history).all()
+
+
+def test_single_peak_reference_center_is_average_local_center():
+    dataset = mountain_script.make_mountain_dataset(num_nodes=5, grid_size=20, seed=42)
+    reference = mountain_script.centralized_peak_reference(dataset.local_peak_parameters)
+
+    assert reference.shape == (1, 5)
+    assert np.allclose(reference[0, :2], dataset.local_peak_parameters[:, 0, :2].mean(axis=0))
+    assert np.allclose(reference[0, :2], [0.0, 0.0])
 
 
 def test_mountain_cli_smoke_writes_pngs_and_metrics(tmp_path):
@@ -101,7 +111,9 @@ def test_mountain_cli_smoke_writes_pngs_and_metrics(tmp_path):
         assert image.size[0] > image.size[1]
     metrics = json.loads((output_dir / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["concept"] == "continuous_mountain_barycenter"
+    assert metrics["scene"] == "single-peak"
     assert metrics["rendered_as"] == "analytic_continuous_3d_density_surface"
+    assert metrics["objective_name"] == "ordered_diagonal_gaussian_w2_objective"
     assert metrics["discrete_particle_rendering"] is False
     assert metrics["dimension"] == 2
     assert metrics["outputs"]["animation_gif"] is None
