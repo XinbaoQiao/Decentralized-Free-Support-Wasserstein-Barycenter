@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from decentralized_wb.continuous import ContinuousMeasure
 from decentralized_wb.distributions import BarycenterState, DiscreteMeasure, normalize_weights
 from decentralized_wb.gossip import gossip_message_passing
 from decentralized_wb.graph import build_graph_topology
@@ -84,7 +85,7 @@ class InterpolateThenGossipRunner:
     def __init__(
         self,
         *,
-        measures: list[DiscreteMeasure],
+        measures: list[DiscreteMeasure | ContinuousMeasure],
         initial_support: np.ndarray,
         mixing_matrix: np.ndarray,
         gossip_steps: int,
@@ -125,7 +126,7 @@ class InterpolateThenGossipRunner:
     def from_config(
         cls,
         *,
-        measures: list[DiscreteMeasure],
+        measures: list[DiscreteMeasure | ContinuousMeasure],
         num_support: int,
         dimension: int,
         seed: int,

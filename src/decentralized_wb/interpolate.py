@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from decentralized_wb.continuous import Continuous1DMeasure, ContinuousMeasure, semi_discrete_projection_1d
 from decentralized_wb.distributions import DiscreteMeasure, normalize_weights
 from decentralized_wb.ot_solver import compute_ot_plan
 
@@ -12,7 +13,8 @@ from decentralized_wb.ot_solver import compute_ot_plan
 class InterpolationResult:
     projected_support: np.ndarray
     interpolated_support: np.ndarray
-    ot_plan: np.ndarray
+    ot_plan: np.ndarray | None
+    projection_info: object | None = None
 
 
 def barycentric_projection(
@@ -39,7 +41,7 @@ def barycentric_projection(
 
 def interpolate_support(
     support: np.ndarray,
-    measure: DiscreteMeasure,
+    measure: DiscreteMeasure | ContinuousMeasure,
     bary_weights: np.ndarray,
     eta: float,
     *,
@@ -55,14 +57,29 @@ def interpolate_support(
     if eta_value < 0.0 or eta_value > 1.0:
         raise ValueError("eta must be in [0, 1]")
     weights = normalize_weights(bary_weights, current.shape[0], name="bary_weights")
-    plan = compute_ot_plan(
-        current,
-        weights,
-        measure,
-        solver=solver,
-        sinkhorn_reg=float(sinkhorn_reg),
-    )
-    projected = barycentric_projection(plan, measure.support, weights)
+    if int(getattr(measure, "dimension", -1)) != int(current.shape[1]):
+        raise ValueError("support and local measure dimensions must match")
+
+    projection_info = None
+    if isinstance(measure, DiscreteMeasure):
+        plan = compute_ot_plan(
+            current,
+            weights,
+            measure,
+            solver=solver,
+            sinkhorn_reg=float(sinkhorn_reg),
+        )
+        projected = barycentric_projection(plan, measure.support, weights)
+    elif isinstance(measure, Continuous1DMeasure):
+        continuous_projection = semi_discrete_projection_1d(current, weights, measure)
+        projected = continuous_projection.projected_support
+        projection_info = continuous_projection.info
+        plan = None
+    elif isinstance(measure, ContinuousMeasure):
+        raise NotImplementedError("continuous projection is currently implemented only for Continuous1DMeasure")
+    else:
+        raise TypeError(f"unsupported local measure type: {type(measure)!r}")
+
     interpolated = (1.0 - eta_value) * current + eta_value * projected
     if not np.all(np.isfinite(interpolated)):
         raise FloatingPointError("interpolated support contains non-finite values")
@@ -70,4 +87,5 @@ def interpolate_support(
         projected_support=projected,
         interpolated_support=interpolated,
         ot_plan=plan,
+        projection_info=projection_info,
     )

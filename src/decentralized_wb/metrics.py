@@ -3,6 +3,7 @@ from __future__ import annotations
 import numpy as np
 import ot
 
+from decentralized_wb.continuous import Continuous1DMeasure, ContinuousMeasure, semi_discrete_objective_1d
 from decentralized_wb.distributions import DiscreteMeasure
 from decentralized_wb.gossip import dense_A_power_gossip, gossip_message_passing
 from decentralized_wb.ot_solver import compute_ot_plan
@@ -23,7 +24,7 @@ def support_update_residual(new_supports: np.ndarray, old_supports: np.ndarray) 
 def estimated_global_barycenter_objective(
     supports: np.ndarray,
     weights: np.ndarray,
-    measures: list[DiscreteMeasure],
+    measures: list[DiscreteMeasure | ContinuousMeasure],
     *,
     solver: str = "emd",
     sinkhorn_reg: float = 1e-2,
@@ -37,16 +38,23 @@ def estimated_global_barycenter_objective(
     values = np.asarray(supports, dtype=np.float64)
     costs: list[float] = []
     for support, measure in zip(values, measures, strict=True):
-        plan = compute_ot_plan(support, weights, measure, solver=solver, sinkhorn_reg=sinkhorn_reg)
-        cost = ot.dist(support, measure.support, metric="sqeuclidean")
-        costs.append(float(np.sum(plan * cost)))
+        if isinstance(measure, DiscreteMeasure):
+            plan = compute_ot_plan(support, weights, measure, solver=solver, sinkhorn_reg=sinkhorn_reg)
+            cost = ot.dist(support, measure.support, metric="sqeuclidean")
+            costs.append(float(np.sum(plan * cost)))
+        elif isinstance(measure, Continuous1DMeasure):
+            costs.append(float(semi_discrete_objective_1d(support, weights, measure)))
+        elif isinstance(measure, ContinuousMeasure):
+            costs.append(float("nan"))
+        else:
+            raise TypeError(f"unsupported local measure type: {type(measure)!r}")
     return float(np.mean(costs)) if costs else 0.0
 
 
 def estimated_consensus_barycenter_objective(
     consensus_support: np.ndarray,
     weights: np.ndarray,
-    measures: list[DiscreteMeasure],
+    measures: list[DiscreteMeasure | ContinuousMeasure],
     *,
     solver: str = "emd",
     sinkhorn_reg: float = 1e-2,
@@ -76,7 +84,7 @@ def compute_round_metrics(
     previous_supports: np.ndarray,
     interpolated_supports: np.ndarray,
     next_supports: np.ndarray,
-    measures: list[DiscreteMeasure],
+    measures: list[DiscreteMeasure | ContinuousMeasure],
     weights: np.ndarray,
     A: np.ndarray,
     L: int,

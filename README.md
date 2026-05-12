@@ -7,7 +7,7 @@
 ![Algorithm](https://img.shields.io/badge/Algorithm-Synchronous%20Gossip%20Variants-6c757d?style=flat-square)
 ![Scope](https://img.shields.io/badge/Scope-Research%20Code-2f855a?style=flat-square)
 
-`local discrete measures` -> `OT support updates` -> `neighbor message passing` -> `decentralized barycenter estimates`
+`local measures` -> `Wasserstein support updates` -> `neighbor message passing` -> `decentralized barycenter estimates`
 
 [Overview](#overview) • [Method](#method) • [Repository Scope](#repository-scope) • [Quick Start](#quick-start) • [Diagnostics](#diagnostics)
 
@@ -17,7 +17,7 @@
 
 ## Overview
 
-This repository contains a compact implementation of **decentralized free-support Wasserstein barycenter computation**. The code supports synchronous gossip variants where each node combines local Wasserstein interpolation against its private discrete measure with graph-neighbor support averaging.
+This repository contains a compact implementation of **decentralized free-support Wasserstein barycenter computation**. The code supports synchronous gossip variants where each node combines local Wasserstein interpolation against its private local measure with graph-neighbor support averaging.
 
 The current codebase focuses on deterministic shared initialization, local OT interpolation, message-passing gossip, variant-controlled update order, and round-level diagnostics.
 
@@ -32,9 +32,11 @@ shared random support Z0
 | Concept | Implementation surface |
 |---|---|
 | Discrete local measures | `DiscreteMeasure` in `src/decentralized_wb/distributions.py` |
+| 1D continuous local measures | `Uniform1D` and `Gaussian1D` in `src/decentralized_wb/continuous.py` |
 | Single-node barycenter state | `BarycenterState` with support shape `[m, d]` |
 | Shared support initialization | `initialize_support(...)` in `src/decentralized_wb/initialization.py` |
-| OT plan and barycentric projection | `src/decentralized_wb/ot_solver.py` and `src/decentralized_wb/interpolate.py` |
+| Local projection | discrete OT barycentric projection or exact 1D semi-discrete projection |
+| Discrete OT plan solver | `src/decentralized_wb/ot_solver.py` |
 | Graph topology and mixing | `src/decentralized_wb/graph.py` and `src/decentralized_wb/mixing.py` |
 | Message-passing gossip | `gossip_message_passing(...)` in `src/decentralized_wb/gossip.py` |
 | End-to-end orchestration | `InterpolateThenGossipRunner` in `src/decentralized_wb/runner.py` |
@@ -49,6 +51,12 @@ The `algorithm.variant` config controls the synchronous update order:
 | `gossip_then_interpolate` | nodes gossip current supports for `L` rounds, then each node runs local OT interpolation |
 
 The default remains `interpolate_then_gossip`.
+
+### Continuous Local Projection
+
+The discrete branch remains unchanged: `DiscreteMeasure` uses a finite OT plan, then barycentric projection, then local interpolation.
+
+For v1 continuous measures, the core algorithm supports exact one-dimensional semi-discrete projection for `Uniform1D` and `Gaussian1D`. Given atomic barycenter support, atoms are sorted on the line, barycenter weights define cumulative quantile intervals of the target continuous distribution, and each atom maps to the conditional mean of its interval. Higher-dimensional continuous measures are intentionally unsupported rather than approximated by samples.
 
 ### Communication Semantics
 
@@ -66,6 +74,7 @@ Dense `A^L @ support_stack` is provided only as an equivalence-test simulator. T
 │   └── run_interpolate_then_gossip.py
 ├── src/
 │   └── decentralized_wb/
+│       ├── continuous.py
 │       ├── distributions.py
 │       ├── gossip.py
 │       ├── graph.py
