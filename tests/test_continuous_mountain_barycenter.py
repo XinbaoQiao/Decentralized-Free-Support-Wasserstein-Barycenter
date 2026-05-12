@@ -20,43 +20,40 @@ mountain_script = importlib.import_module("generate_continuous_mountain_barycent
 def test_mountain_dataset_returns_continuous_density_grids():
     dataset = mountain_script.make_mountain_dataset(num_nodes=4, local_measure_size=64, grid_size=24, seed=42)
 
-    assert len(dataset.measures) == 4
-    assert len(dataset.densities) == 4
+    assert dataset.local_peak_parameters.shape == (4, 4, 5)
+    assert len(dataset.local_densities) == 4
     assert dataset.grid_x.shape == (24, 24)
     assert dataset.grid_y.shape == (24, 24)
-    assert all(measure.support.shape == (64, 2) for measure in dataset.measures)
-    for density in dataset.densities:
+    for density in dataset.local_densities:
         assert density.shape == (24, 24)
         assert np.isfinite(density).all()
         assert 0.0 <= float(density.min()) <= float(density.max()) <= 1.0
-    assert "continuous" in dataset.description.lower()
+    assert "analytic continuous" in dataset.description.lower()
 
 
-def test_density_from_support_is_normalized_surface():
+def test_density_from_peaks_is_normalized_analytic_surface():
     dataset = mountain_script.make_mountain_dataset(num_nodes=3, local_measure_size=32, grid_size=20, seed=42)
-    support = mountain_script.make_initial_mountain_support(seed=42, num_support=16)
-    density = mountain_script.density_from_support(support, None, dataset.grid_x, dataset.grid_y, bandwidth=0.2)
+    peaks = mountain_script.make_initial_mountain_peaks(seed=42)
+    density = mountain_script.density_from_peaks(peaks, dataset.grid_x, dataset.grid_y)
 
     assert density.shape == (20, 20)
     assert np.isfinite(density).all()
     assert np.isclose(float(density.max()), 1.0)
 
 
-def test_mountain_simulation_caches_2d_supports():
+def test_mountain_simulation_caches_ordered_peak_parameters():
     dataset = mountain_script.make_mountain_dataset(num_nodes=4, local_measure_size=48, grid_size=20, seed=42)
-    cache = mountain_script.run_mountain_simulation(
+    cache = mountain_script.run_continuous_mountain_simulation(
         dataset,
-        num_support=16,
         rounds=2,
         gossip_steps=1,
         seed=42,
-        solver="emd",
     )
 
-    assert cache.initial_supports.shape == (4, 16, 2)
+    assert cache.initial_peaks.shape == (4, 4, 5)
     assert len(cache.rounds) == 2
-    assert cache.rounds[-1].consensus_support.shape == (16, 2)
-    assert np.isfinite(cache.estimated_consensus_objectives).all()
+    assert cache.rounds[-1].consensus_peaks.shape == (4, 5)
+    assert np.isfinite(cache.objective_history).all()
 
 
 def test_mountain_cli_smoke_writes_pngs_and_metrics(tmp_path):
@@ -104,9 +101,11 @@ def test_mountain_cli_smoke_writes_pngs_and_metrics(tmp_path):
         assert image.size[0] > image.size[1]
     metrics = json.loads((output_dir / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["concept"] == "continuous_mountain_barycenter"
-    assert metrics["rendered_as"] == "continuous_3d_density_surface"
+    assert metrics["rendered_as"] == "analytic_continuous_3d_density_surface"
+    assert metrics["discrete_particle_rendering"] is False
     assert metrics["dimension"] == 2
     assert metrics["outputs"]["animation_gif"] is None
+    assert metrics["config"]["unused_compatibility_options"]["num_support"] == 16
 
 
 def test_mountain_cli_writes_small_animation(tmp_path):
