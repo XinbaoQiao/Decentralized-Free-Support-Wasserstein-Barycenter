@@ -1,0 +1,39 @@
+claim_tier: controlled-baseline
+benchmark: deterministic_truncated_gaussian
+
+profiles:
+  quick:
+    num_agents: 4
+    local_support_size_train: 8
+    local_support_size_eval: 12
+    num_atoms: 4
+    rounds: 2
+    gossip_steps: 1
+    eta: 0.8
+    topology: exponential
+    mixing_method: metropolis
+    a2dwb:
+      beta: 0.2
+      gamma: 0.01
+      batch_size: 8
+    # The small smoke problem uses the numerically safer regularization.
+    # The current 1,024-agent Ours--Sinkhorn contract remains frozen at 0.01 below.
+    sinkhorn_reg: 0.05
+    num_workers: 1
+
+  figure3:
+    num_agents: 1024
+    local_support_size_train: 64
+    local_support_size_eval: 256
+    num_atoms: 64
+    rounds: 500
+    gossip_steps: 3
+    eta: 0.8
+    topology: exponential
+    mixing_method: metropolis
+    a2dwb:
+      beta: 0.2
+      gamma: 0.01
+      batch_size: 32
+    sinkhorn_reg: 0.01
+    num_workers: 32

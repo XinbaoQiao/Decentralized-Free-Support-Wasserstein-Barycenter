@@ -1,0 +1,6 @@
+# Reference-tested CPU stack for scripts/run_a2dwb_sinkhorn_repro.py.
+numpy==2.3.5
+POT==0.9.6.post1
+PyYAML==6.0.3
+scipy==1.16.3
+pytest==9.0.3

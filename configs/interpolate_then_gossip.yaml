@@ -1,0 +1,43 @@
+seed: 3407
+num_nodes: 4
+dimension: 2
+num_support: 3
+local_measure_size: 16
+rounds: 10
+
+measure:
+  # Supported values:
+  # - discrete_synthetic
+  # - uniform_1d
+  # - gaussian_1d
+  # - exponential_1d
+  # Continuous families require dimension: 1 and use exact 1D projection.
+  family: discrete_synthetic
+
+algorithm:
+  # Supported values:
+  # - interpolate_then_gossip
+  # - gossip_then_interpolate
+  variant: interpolate_then_gossip
+
+eta:
+  schedule: constant
+  value: 0.9
+
+support_init:
+  method: random
+
+graph:
+  topology: ring
+  grid_shape: null
+  edge_prob: null
+
+mixing:
+  method: metropolis
+  gossip_steps: 3
+
+ot:
+  # Default demos use exact EMD for correctness-first visualization.
+  # Sinkhorn remains available for explicit approximate/scalability runs.
+  solver: emd
+  sinkhorn_reg: 0.05
