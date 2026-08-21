@@ -1,0 +1,77 @@
+seed: 3407
+output_dir: outputs/appendix_supplement_staging/baseline_objective_curves_500/run
+
+measure_setting:
+  mode: kroshnin_2019_truncated_gaussians
+  source: 15 truncated Gaussian measures with an exponential communication network
+  reference: Kroshnin et al. (2019) truncated-Gaussian benchmark
+  paper_url: https://proceedings.mlr.press/v97/kroshnin19a.html
+  num_measures: 15
+  dimension: 2
+  domain:
+    low: [0.0, 0.0]
+    high: [1.0, 1.0]
+  local_support_size_train: 64
+  local_support_size_eval: 256
+  data_seed: 3407
+  train_sample_seed: 3408
+  eval_sample_seed: 3409
+  center_radius_fraction: 0.30
+  center_jitter_fraction: 0.04
+  std_major_fraction: 0.10
+  std_minor_fraction: 0.045
+
+fixed_support:
+  grid_shape: [8, 8]
+
+graph:
+  topology: exponential
+  grid_shape: null
+  edge_prob: null
+  geometric_radius: null
+  seed: 3427
+  mixing_method: metropolis
+
+budget:
+  rounds: 500
+  gossip_steps: 3
+  convergence:
+    enabled: false
+    metric: successive_update_residual
+    tolerance: 1.0e-6
+    patience: 2
+    min_rounds: 1
+
+baselines:
+  ours_decentralized_free_support_itg:
+    enabled: true
+    num_atoms: 64
+    eta: 0.8
+    solver: emd
+    algorithm_variant: interpolate_then_gossip
+    initialization:
+      method: fixed_support_grid
+      jitter: 0.0
+  uribe_2018_distributed_agd:
+    enabled: true
+    step_size: 0.8
+    smoothing: 0.2
+  dvurechenskii_2018_apdsgd:
+    enabled: true
+    gamma: 0.1
+    batch_size: 32
+    node_batch_size: 8
+  kroshnin_2019_accelerated_dual:
+    enabled: true
+    step_size: 8.0
+    regularization: 0.2
+  baheri_2025_log_gossip_sinkhorn:
+    enabled: true
+    epsilon: 0.08
+    ridge: 1.0e-12
+    event_threshold: 0.0
+    quantization_bits: null
+
+evaluation:
+  objective_solver: emd
+  sinkhorn_reg: 0.05

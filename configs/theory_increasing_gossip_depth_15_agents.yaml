@@ -1,0 +1,26 @@
+# Theory-practice audit at the original 15-measure Figure 3 scale. This is a
+# previously used project scene; only the gossip schedule/topology condition is
+# varied and the historical five-seed roster is retained.
+base_config: configs/decentralized_baseline_objective_curves_500.yaml
+output_dir: outputs/theory_increasing_gossip_depth_15_agents
+claim_tier: reproduction_variant
+requested_change: schedule_and_topology_control_only
+
+seeds: [3407, 3419, 3431, 3443, 3457]
+
+variants:
+  - name: exponential_fixed_s3
+    topology: exponential
+    schedule: constant
+    gossip_steps: 3
+    description: Historical sparse-graph fixed-depth reference.
+  - name: exponential_increasing_log_squared
+    topology: exponential
+    schedule: log_squared
+    gossip_steps: 3
+    formula: ceil((log(r + 2))^2), natural log, zero-based r
+  - name: fully_connected_fixed_s3
+    topology: fully_connected
+    schedule: constant
+    gossip_steps: 3
+    description: Complete-graph topology control with the same nominal depth.

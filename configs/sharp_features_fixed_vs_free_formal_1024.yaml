@@ -1,0 +1,128 @@
+seed: 3407
+output_dir: outputs/sharp_features_fixed_vs_free_formal_1024
+claim_tier: reproduction_variant
+
+line:
+  mode: claici_random_lines
+  experiment_name: sharp_features_fixed_vs_free_figure
+  num_agents: 1024
+  dimension: 2
+  domain:
+    low: [-3.0, -3.0]
+    high: [3.0, 3.0]
+  local_support_size_train: 64
+  local_support_size_eval: 128
+  data_seed: 10
+  train_sample_seed: 3408
+  eval_sample_seed: 3409
+  endpoint_min_separation: 0.08
+  endpoint_sampler: independent_uniform
+  direction_alignment_min: null
+  max_endpoint_resampling_attempts: 1
+  line_length: 1.0
+  line_separation: 0.18
+  noise_std: 0.005
+
+ellipse:
+  enabled: false
+  axis_fraction_range: [0.08, 0.22]
+  center_margin_fraction: 0.25
+
+graph:
+  topology: ring
+  grid_shape: null
+  edge_prob: null
+  seed: 3410
+
+mixing:
+  method: metropolis
+  gossip_steps: 3
+
+fixed:
+  fixed_support_count_target: 20000
+  grid_shape: [141, 142]
+  rounds: 1000
+  optimizer: exponentiated_gradient
+  step_size: 0.02
+  require_emd_dual: true
+  allow_debug_fallback: false
+  min_weight: 1.0e-300
+  emd_num_iter_max: 1000000
+  emd_num_threads: 1
+  optimization_stages:
+    - rounds: 80
+      step_size: 0.02
+      initial_weights_source: uniform
+    - rounds: 40
+      step_size: 0.05
+      initial_weights_source: previous_consensus
+    - rounds: 20
+      step_size: 0.05
+      initial_weights_source: previous_consensus
+    - rounds: 20
+      step_size: 0.05
+      initial_weights_source: previous_node
+    - rounds: 840
+      step_size: 0.02
+      initial_weights_source: previous_node
+
+free:
+  rounds: 20
+  num_atoms: 50
+  eta: 0.85
+  solver: emd
+  sinkhorn_reg: 0.05
+  algorithm_variant: interpolate_then_gossip
+  initialization:
+    method: coarse_grid
+    seed: 3411
+    jitter: 0.0
+
+centralized:
+  enabled: true
+  rounds: 20
+  num_atoms: 50
+  eta: 0.85
+  solver: emd
+  sinkhorn_reg: 0.05
+  algorithm_variant: interpolate_then_gossip
+  mixing_method: metropolis
+  gossip_steps: 1
+  initialization:
+    method: coarse_grid
+    seed: 3411
+    jitter: 0.0
+
+evaluation:
+  objective_solver: emd2
+  sinkhorn_reg: 0.05
+  compute_sinkhorn_objective: false
+  emd_num_iter_max: 1000000
+  emd_num_threads: 1
+  marginal_tol: 1.0e-6
+
+execution:
+  num_workers: 32
+  ot_num_threads: 1
+  compute_gossip_equivalence: false
+
+visualization:
+  overlay_mass: 0.95
+  cmap: Reds
+  result_color: "#ff1f1f"
+  source_line_color: "#111827"
+  source_line_max_count: 1024
+  source_line_selection: first
+  atom_size: 10
+  fixed_density_floor_percentile: 70.0
+  display_rounds:
+    fixed: 1000
+    free: 10
+    centralized: 10
+  fixed_overlay:
+    enabled: false
+    max_points: 400
+    alpha: 0.45
+  arrows:
+    enabled: false
+    max_atoms: 80

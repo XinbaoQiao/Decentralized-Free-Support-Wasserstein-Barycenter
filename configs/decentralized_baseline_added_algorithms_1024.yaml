@@ -1,0 +1,110 @@
+# Controlled adaptations for the two additional Figure 3 objective curves.
+# This is not a paper-exact reproduction of either cited method. The four
+# original methods are disabled here and later merged from the frozen formal
+# Figure 3 artifacts so their numerical results are never rerun or overwritten.
+seed: 3407
+output_dir: outputs/figure3_added_baselines/formal/seed_3407/run
+
+seed_sweep:
+  seeds: [3407, 3419, 3431, 3443, 3457]
+
+claim_tier: controlled_baseline
+requested_change: add_baheri_v4_and_a2dwb_v1_controlled_objective_curves
+
+measure_setting:
+  mode: kroshnin_2019_truncated_gaussians
+  source: Kroshnin et al. (2019) truncated-Gaussian benchmark scaled to 1024 measures
+  reference: Kroshnin et al. (2019) truncated-Gaussian benchmark
+  paper_url: https://proceedings.mlr.press/v97/kroshnin19a.html
+  num_measures: 1024
+  dimension: 2
+  domain:
+    low: [0.0, 0.0]
+    high: [1.0, 1.0]
+  local_support_size_train: 64
+  local_support_size_eval: 256
+  data_seed: 3407
+  train_sample_seed: 3408
+  eval_sample_seed: 3409
+  center_radius_fraction: 0.30
+  center_jitter_fraction: 0.04
+  std_major_fraction: 0.10
+  std_minor_fraction: 0.045
+
+fixed_support:
+  grid_shape: [8, 8]
+
+graph:
+  topology: exponential
+  grid_shape: null
+  edge_prob: null
+  geometric_radius: null
+  seed: 3427
+  mixing_method: metropolis
+
+budget:
+  rounds: 500
+  gossip_steps: 3
+  convergence:
+    enabled: false
+    metric: successive_update_residual
+    tolerance: 1.0e-6
+    patience: 2
+    min_rounds: 1
+
+baselines:
+  ours_decentralized_free_support_itg:
+    enabled: false
+  uribe_2018_distributed_agd:
+    enabled: false
+  dvurechenskii_2018_apdsgd:
+    enabled: false
+  kroshnin_2019_accelerated_dual:
+    enabled: false
+  baheri_2025_log_gossip_sinkhorn:
+    enabled: true
+    # Controlled-comparison initialization: every node starts from the same
+    # uniform 64-weight barycenter as the other Figure 3 methods. The
+    # paper-native z=log(K^T 1) mode remains available in the implementation.
+    initialization: shared_uniform
+    # Method-local theory-motivated Hilbert/projective controlled adaptation;
+    # global convergence remains disabled so no other baseline inherits it.
+    convergence_metric: projective_log_scaling_residual
+    convergence_tolerance: 1.0e-6
+    convergence_patience: 2
+    min_rounds: 1
+    epsilon: 0.08
+    ridge: 1.0e-12
+    event_threshold: 0.0
+    quantization_bits: null
+    message_clip_min: -50.0
+    message_clip_max: 50.0
+    inner_tolerance: 1.0e-6
+    inner_step_cap: 64
+    # The barycenter readout is defined only after the inner consensus loop.
+    # Do not evaluate or persist intermediate inner-gossip objectives.
+    inner_objective_monitoring_round_limit: null
+  zhang_2023_a2dwb:
+    enabled: true
+    beta: 0.2
+    # Gamma remains frozen by the staged 20/50/500-sweep chain; protocol v2
+    # requalifies only the numerical audit after the legacy gate category error.
+    gamma: 0.01
+    require_training_qualification: true
+    gamma_qualification_artifact: configs/references/a2dwb_training_only_qualification.json
+    batch_size: 32
+    activation_schedule: random_permutation_sweep
+    theta_initialization: inverse_num_nodes
+    activation_trace_limit: 0
+    retain_activation_orders: false
+
+evaluation:
+  objective_solver: emd
+  sinkhorn_reg: 0.05
+
+execution:
+  num_workers: 32
+  ot_num_threads: 1
+  method_schedule: sequential
+  ordered_agent_reduction: true
+  compute_gossip_equivalence: false

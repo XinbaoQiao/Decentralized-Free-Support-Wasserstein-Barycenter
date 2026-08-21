@@ -1,0 +1,70 @@
+seed: 3407
+output_dir: outputs/topology_gossip_convergence_quick
+
+seed_sweep:
+  count: 1
+  base_seed: 3407
+  stride: 100
+
+line:
+  mode: claici_random_lines
+  experiment_name: topology_gossip_convergence_quick
+  num_agents: 4
+  dimension: 2
+  domain:
+    low: [0.0, 0.0]
+    high: [1.0, 1.0]
+  local_support_size_train: 5
+  local_support_size_eval: 7
+  data_seed: 3407
+  train_sample_seed: 3408
+  eval_sample_seed: 3409
+  endpoint_min_separation: 0.05
+
+ellipse:
+  enabled: false
+  axis_fraction_range: [0.08, 0.22]
+  center_margin_fraction: 0.25
+
+topologies:
+  - name: ring
+    topology: ring
+  - name: star
+    topology: star
+  - name: fully_connected
+    topology: fully_connected
+  - name: grid
+    topology: grid
+    grid_shape: [2, 2]
+  - name: erdos_renyi
+    topology: erdos_renyi
+    edge_prob: 0.5
+    seed: 3421
+  - name: exponential
+    topology: exponential
+
+mixing:
+  method: metropolis
+  gossip_steps: 1
+
+free:
+  rounds: 1
+  num_atoms: 4
+  eta: 0.5
+  solver: emd
+  sinkhorn_reg: 0.05
+  algorithm_variant: interpolate_then_gossip
+  initialization:
+    method: coarse_grid
+    seed: 3411
+    jitter: 0.0
+
+evaluation:
+  sinkhorn_reg: 0.05
+  compute_sinkhorn_objective: false
+  objective_source: train_diagnostic
+  every_n_rounds: 1
+
+visualization:
+  objective_label: Runner diagnostic objective
+  residual_label: Consensus residual

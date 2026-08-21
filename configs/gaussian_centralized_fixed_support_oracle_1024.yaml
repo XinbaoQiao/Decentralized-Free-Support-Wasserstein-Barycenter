@@ -1,0 +1,40 @@
+experiment: gaussian_centralized_fixed_support_oracle
+claim_tier: controlled_baseline
+output_dir: outputs/gaussian_centralized_fixed_support_oracle_1024
+seeds: [3407, 3419, 3431, 3443, 3457]
+
+protocol:
+  dataset: kroshnin_2019_truncated_gaussians_1024_agent_variant
+  fixed_support_shape: [8, 8]
+  fixed_support_domain:
+    low: [0.0, 0.0]
+    high: [1.0, 1.0]
+  train_measure_count: 1024
+  train_support_size: 64
+  evaluation_measure_count: 1024
+  evaluation_support_size: 256
+  objective: mean_squared_w2
+  training_solver: scipy_highs_sparse_linear_program
+  evaluation_solver: exact_emd
+
+solver:
+  primal_feasibility_tolerance: 1.0e-9
+  dual_feasibility_tolerance: 1.0e-9
+  ipm_optimality_tolerance: 1.0e-10
+
+execution:
+  evaluation_workers: 32
+  seed_schedule: one_calibration_then_four_independent_parallel
+  blas_threads: 1
+
+inputs:
+  dataset_root: outputs/oracle_objective_revision_20260820/gaussian
+  decentralized_metrics_template: outputs/paper_agents_1024/figure3/seed_{seed}/run/baseline_comparison_metrics.json
+  exact_aggregation_summary: outputs/theory_fully_connected_1024_original_seeds/comparison_summary.json
+  nodewise_seed_table: outputs/oracle_objective_revision_20260820/tables/gaussian_seed_level.csv
+  nodewise_aggregate_table: outputs/oracle_objective_revision_20260820/tables/gaussian_aggregate.csv
+
+stop_condition: >-
+  All five frozen seeds must terminate with HiGHS status optimal, maximum
+  equality residual and simplex error at most 1e-8, finite exact-EMD train and
+  evaluation objectives, and a complete aggregate decomposition table.

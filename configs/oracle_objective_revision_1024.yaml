@@ -1,0 +1,39 @@
+schema_version: 1
+experiment: reviewer_oracle_objective_revision
+claim_tier: reproduction_variant
+output_dir: outputs/oracle_objective_revision_20260820
+
+execution:
+  concurrent_jobs: 6
+  num_workers_per_job: 32
+  nodewise_parallelism: process_by_node
+  ot_num_threads: 1
+  progress_every_nodes: 8
+  replay_resume_every_rounds: 25
+
+evaluation:
+  solver: emd
+  sinkhorn_reg: 0.05
+  reference_tolerance: 1.0e-10
+
+gaussian:
+  theory_config: configs/theory_increasing_gossip_depth_1024.yaml
+  reference_output: outputs/theory_increasing_gossip_depth_1024
+  seeds: [3407, 3419, 3431, 3443, 3457]
+  stable_round_by_seed:
+    3407: 5
+    3419: 4
+    3431: 4
+    3443: 4
+    3457: 4
+  capture_rounds: [4, 5, 500]
+  variants: [fixed_s3, increasing_log_squared]
+  final_consensus_steps: 45
+  final_consensus_target_normalized_disagreement: 1.0e-5
+
+mnist:
+  source_output: outputs/mnist_fixed_vs_free_formal_1024
+  checkpoints: [1, 3, 5, 100]
+  paper_checkpoint: 5
+  final_consensus_steps: 2
+  final_consensus_target_normalized_disagreement: 1.0e-5

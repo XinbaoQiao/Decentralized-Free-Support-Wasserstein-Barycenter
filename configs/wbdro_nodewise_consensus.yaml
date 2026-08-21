@@ -1,0 +1,93 @@
+experiment: wbdro_nodewise_consensus
+claim_tier: controlled-baseline
+protocol_fidelity: paper-setting
+evaluation_scope: appendix_nodewise_diagnostic
+seeds:
+  - 2026
+  - 2027
+  - 2028
+  - 2029
+  - 2030
+  - 2031
+  - 2032
+  - 2033
+  - 2034
+  - 2035
+  - 2036
+  - 2037
+  - 2038
+  - 2039
+  - 2040
+  - 2041
+  - 2042
+  - 2043
+  - 2044
+  - 2045
+  - 2046
+  - 2047
+  - 2048
+  - 2049
+  - 2050
+  - 2051
+  - 2052
+  - 2053
+  - 2054
+  - 2055
+data:
+  agent_count: 10
+  samples_per_agent: 30
+  validation_samples: 10000
+  feature_dim: 4
+  true_beta: [1.0, 4.0, 3.0, 2.0]
+  true_intercept: 0.0
+  noise_low: -1.0
+  noise_high: 1.0
+graph:
+  topology: ieee_8910389_augmented_ring
+  additional_edges:
+    - [1, 4]
+    - [2, 5]
+    - [3, 7]
+    - [6, 10]
+  mixing: self_loop_row_normalized
+cooperative_dro:
+  wasserstein_radius: 0.05
+  max_iterations: 20000
+  minimum_iterations: 20
+  objective_increment_tolerance: 1.0e-4
+  track_every: 1
+  gradient_step_x: 0.01
+  gradient_step_lambda: 0.08
+  consensus_steps: 1
+  lambda_margin: 1.0
+  gradient_clip_norm: 150.0
+  init_x_low: 0.0
+  init_x_high: 5.0
+  init_lambda_low: 30.0
+  init_lambda_high: 80.0
+decentralized_barycenter:
+  support_size: 30
+  support_mass: uniform
+  initialization: seeded_pooled_samples
+  initialization_seed_offset: 97531
+  max_iterations: 120
+  step_size: 0.9
+  objective_relative_delta_tolerance: 1.0e-5
+  ot_solver: emd
+  feature_scaling: standardize_for_ot
+  gossip_steps: 3
+  support_consensus_diagnostic_tolerance: 1.0e-5
+downstream_wdro:
+  wasserstein_radius: 0.05
+  max_iterations: 20000
+  minimum_iterations: 20
+  objective_increment_tolerance: 1.0e-4
+  gradient_step_x: 0.02
+  gradient_step_lambda: 0.08
+  lambda_margin: 1.0
+  gradient_clip_norm: 150.0
+compatibility_reference:
+  snapshot_path: configs/references/wbdro_ieee_8910389_compatibility.json
+  snapshot_sha256: bb4a7143ecb62060d8e8ca495ce9b3c95bf5ae13a5feb58e498b5346da8eba8c
+output_dir: outputs/wbdro_nodewise_consensus
+figure_basename: wbdro_nodewise_consensus

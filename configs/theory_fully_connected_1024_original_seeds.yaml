@@ -1,0 +1,17 @@
+# Fully-connected topology control for the original Figure 3/1024-agent seed
+# roster. Exponential fixed/increasing runs are retained in the sibling
+# manifest; this queue supplies the missing third condition without rerunning
+# those two conditions.
+base_config: configs/decentralized_baseline_objective_curves_1024.yaml
+output_dir: outputs/theory_fully_connected_1024_original_seeds
+claim_tier: reproduction_variant
+requested_change: fully_connected_topology_control_only
+
+seeds: [3407, 3419, 3431, 3443, 3457]
+
+variants:
+  - name: fully_connected_fixed_s3
+    topology: fully_connected
+    schedule: constant
+    gossip_steps: 3
+    description: Complete-graph control with the historical nominal depth.

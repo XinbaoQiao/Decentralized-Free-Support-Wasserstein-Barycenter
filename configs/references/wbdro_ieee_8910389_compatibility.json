@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "reference_kind": "clean_room_adapter_stability_snapshot",
+  "claim_scope": "deterministic stability of this clean-room adapter's mean-state Cooperative-DRO and mean-support Dec-WBDRO compatibility readouts only",
+  "evidence_scope": "clean_room_adapter_stability_only",
+  "generator_scope": "current clean-room adapter implementation under the runner's frozen paper-setting protocol gate",
+  "original_upstream_per_seed_artifact": null,
+  "paper_exact_claim_allowed": false,
+  "absolute_tolerance": 1e-12,
+  "seeds": [
+    2026,
+    2027,
+    2028,
+    2029,
+    2030,
+    2031,
+    2032,
+    2033,
+    2034,
+    2035
+  ],
+  "generator_source_bindings": [
+    {
+      "path": "scripts/run_wbdro_nodewise_consensus.py",
+      "sha256": "1b9e65d946a4e664e525f1efc39c613e4eff9dc50fda3da6c34bc91334ff3cd3"
+    },
+    {
+      "path": "src/decentralized_wb/least_squares_dro.py",
+      "sha256": "83d153dd332e5753ae7dcd7b97b59c1749f2aec92b9e67ce3b2333d97d1a2d58"
+    },
+    {
+      "path": "src/decentralized_wb/least_squares_wbdro.py",
+      "sha256": "b9a4788af60d17a718a88ccf42dbd15bf84a9522cc05bedb421b9b1171ccc7ce"
+    },
+    {
+      "path": "src/decentralized_wb/distributions.py",
+      "sha256": "86b9a754a4dff8035b5937393b508b95aad94268507a4425fef20e30b9823935"
+    },
+    {
+      "path": "src/decentralized_wb/continuous.py",
+      "sha256": "8181f4c0f6097ac7af5fac61c42eb41f4d86d83158d66ae1d6e2cc36f1ebfb2f"
+    },
+    {
+      "path": "src/decentralized_wb/interpolate.py",
+      "sha256": "2a8b239d9faa79b0c7a137cd43fed0a8503ce6c8be1db0b12c0afde61e9be1dc"
+    },
+    {
+      "path": "configs/references/wbdro_frozen_gossip.py",
+      "sha256": "b92972d41f0cd78ea9704c4295e1d5bec4793cb491c056a01316ece74eff6942"
+    },
+    {
+      "path": "src/decentralized_wb/ot_solver.py",
+      "sha256": "a4b1aa1dffee3234f4b292e4daea6480251f2e434ba255ffdde086e64d0db49b"
+    }
+  ],
+  "provenance_limitations": [
+    "The original upstream per-seed JSON, CSV, NPZ, or manifest artifact is unavailable.",
+    "These values freeze outputs of the current clean-room adapter and do not establish numerical equality to the upstream implementation.",
+    "This stability snapshot is controlled-baseline evidence only and is not a paper-exact result artifact."
+  ],
+  "cooperative_mean_state_validation_loss": {
+    "2026": 0.34055520885671847,
+    "2027": 0.3591921967031033,
+    "2028": 0.351399709284687,
+    "2029": 0.350326434653859,
+    "2030": 0.3336891534080024,
+    "2031": 0.3547495271734112,
+    "2032": 0.3476726232730353,
+    "2033": 0.3451254262371997,
+    "2034": 0.34201267856575457,
+    "2035": 0.3564140936293285
+  },
+  "dec_wbdro_mean_support_validation_loss": {
+    "2026": 0.33628248619440926,
+    "2027": 0.3539954875816597,
+    "2028": 0.3400432542360846,
+    "2029": 0.3431794518519298,
+    "2030": 0.3383727089434158,
+    "2031": 0.35106129756331333,
+    "2032": 0.33873985313052574,
+    "2033": 0.3451443790946758,
+    "2034": 0.34714641455507517,
+    "2035": 0.34192872388998297
+  },
+  "aggregate_reference": {
+    "cooperative_dro": {
+      "mean": 0.34811370517851004,
+      "sample_std": 0.007908525649887995
+    },
+    "dec_wbdro": {
+      "mean": 0.34358940570410723,
+      "sample_std": 0.005762042815512729
+    }
+  }
+}

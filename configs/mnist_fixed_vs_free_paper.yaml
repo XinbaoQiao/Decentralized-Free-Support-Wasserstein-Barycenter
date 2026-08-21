@@ -1,0 +1,52 @@
+seed: 3407
+output_dir: outputs/mnist_fixed_vs_free_paper
+
+run:
+  save_round_data: true
+  round_data_dir: round_data
+  progress_every: 100
+
+dataset:
+  source: mnist
+  data_dir: data/MNIST/raw
+  split: train
+  digit: 2
+  image_shape: [28, 28]
+  num_agents: 500
+  images_per_agent: 1
+  prune_zero_pixels: false
+  density_floor: 1.0e-9
+
+graph:
+  topology: erdos_renyi
+  grid_shape: null
+  edge_prob: 0.02
+
+mixing:
+  method: metropolis
+  gossip_steps: 3
+
+fixed_support:
+  algorithm: dvurechenskii_apdsgd
+  rounds: 4000
+  gamma: 0.1
+  batch_size: 100
+  node_batch_size: 16
+
+free_support:
+  rounds: 20
+  num_atoms: 78
+  initialization: coarse_grid
+  eta: 0.9
+  solver: emd
+  sinkhorn_reg: 0.05
+
+evaluation:
+  objective_solver: emd
+  sinkhorn_reg: 0.05
+  compute_sinkhorn_objective: true
+
+visualization:
+  cmap: mnist_barycenter
+  image_size: 28
+  splat_bandwidth: 0.055

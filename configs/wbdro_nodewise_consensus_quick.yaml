@@ -1,0 +1,56 @@
+experiment: wbdro_nodewise_consensus
+claim_tier: proxy-diagnostic
+evaluation_scope: smoke_only
+seeds: [17, 29]
+data:
+  agent_count: 4
+  samples_per_agent: 6
+  validation_samples: 128
+  feature_dim: 4
+  true_beta: [1.0, 4.0, 3.0, 2.0]
+  true_intercept: 0.0
+  noise_low: -1.0
+  noise_high: 1.0
+graph:
+  topology: ring
+  additional_edges: []
+  mixing: self_loop_row_normalized
+cooperative_dro:
+  wasserstein_radius: 0.05
+  max_iterations: 8
+  minimum_iterations: 2
+  objective_increment_tolerance: 1.0e9
+  track_every: 1
+  gradient_step_x: 0.01
+  gradient_step_lambda: 0.08
+  consensus_steps: 1
+  lambda_margin: 1.0
+  gradient_clip_norm: 150.0
+  init_x_low: 0.0
+  init_x_high: 5.0
+  init_lambda_low: 30.0
+  init_lambda_high: 80.0
+decentralized_barycenter:
+  support_size: 6
+  support_mass: uniform
+  initialization: seeded_pooled_samples
+  initialization_seed_offset: 97531
+  max_iterations: 2
+  step_size: 0.9
+  objective_relative_delta_tolerance: 1.0e9
+  ot_solver: emd
+  feature_scaling: standardize_for_ot
+  gossip_steps: 1
+  support_consensus_diagnostic_tolerance: 1.0e-5
+downstream_wdro:
+  wasserstein_radius: 0.05
+  max_iterations: 8
+  minimum_iterations: 2
+  objective_increment_tolerance: 1.0e9
+  gradient_step_x: 0.02
+  gradient_step_lambda: 0.08
+  lambda_margin: 1.0
+  gradient_clip_norm: 150.0
+compatibility_reference: null
+output_dir: outputs/wbdro_nodewise_consensus_quick
+figure_basename: wbdro_nodewise_consensus

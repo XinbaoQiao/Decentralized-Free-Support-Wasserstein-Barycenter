@@ -1,0 +1,87 @@
+# Measured Pareto probe: same formal MNIST 1024-agent scene, but every method
+# is run for exactly ten real rounds. This does not overwrite the 5,000/100
+# round formal result.
+seed: 3407
+output_dir: outputs/mnist_pareto_probe_1024_v2
+
+run:
+  save_round_data: true
+  round_data_dir: round_data
+  storage_mode: checkpoint_only
+  history_mode: all
+  round_metrics_mode: all
+  save_checkpoint_node_states: false
+  checkpoints:
+    fixed_support: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    auxiliary_fixed_support: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    free_support: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  progress_every: 1
+
+dataset:
+  source: mnist
+  data_dir: data/MNIST/raw
+  split: train
+  digit: 2
+  image_shape: [28, 28]
+  num_agents: 1024
+  images_per_agent: 1
+  prune_zero_pixels: false
+  density_floor: 1.0e-9
+
+graph:
+  topology: erdos_renyi
+  grid_shape: null
+  edge_prob: 0.2
+
+mixing:
+  method: metropolis
+  gossip_steps: 3
+
+fixed_support:
+  algorithm: emd_mirror_descent
+  rounds: 10
+  optimizer: exponentiated_gradient
+  step_size: 0.02
+  require_emd_dual: true
+  allow_debug_fallback: false
+  emd_num_iter_max: 100000
+  emd_num_threads: 1
+
+auxiliary_fixed_support:
+  enabled: true
+  prefix: fixed_78
+  algorithm: emd_mirror_descent
+  rounds: 10
+  num_atoms: 78
+  initialization: coarse_grid
+  optimizer: exponentiated_gradient
+  step_size: 0.02
+  require_emd_dual: true
+  allow_debug_fallback: false
+  emd_num_iter_max: 100000
+  emd_num_threads: 1
+
+free_support:
+  rounds: 10
+  num_atoms: 78
+  initialization: coarse_grid
+  eta: 0.9
+  solver: emd
+  sinkhorn_reg: 0.05
+
+evaluation:
+  objective_solver: emd
+  sinkhorn_reg: 0.05
+  compute_sinkhorn_objective: false
+
+visualization:
+  cmap: gray_r
+  image_size: 28
+  splat_bandwidth: 0.055
+  snapshot_splat_bandwidth: 0.055
+
+execution:
+  num_workers: 32
+  ot_num_threads: 1
+  ordered_agent_reduction: true
+  compute_gossip_equivalence: false

@@ -1,0 +1,27 @@
+# Prospective extension of the Figure 3 theory-practice audit. The original
+# five seeds remain in the sibling run; this queue adds three predeclared seeds
+# and a fully-connected topology control without changing the 1024-agent,
+# 500-round scientific budget.
+base_config: configs/decentralized_baseline_objective_curves_1024.yaml
+output_dir: outputs/theory_increasing_gossip_depth_1024_extra_seeds
+claim_tier: reproduction_variant
+requested_change: topology_control_and_prospective_seed_extension
+
+seeds: [3469, 3481, 3493]
+
+variants:
+  - name: exponential_fixed_s3
+    topology: exponential
+    schedule: constant
+    gossip_steps: 3
+    description: Existing sparse-graph fixed-depth reference.
+  - name: exponential_increasing_log_squared
+    topology: exponential
+    schedule: log_squared
+    gossip_steps: 3
+    formula: ceil((log(r + 2))^2), natural log, zero-based r
+  - name: fully_connected_fixed_s3
+    topology: fully_connected
+    schedule: constant
+    gossip_steps: 3
+    description: Complete-graph topology control with the same nominal depth.

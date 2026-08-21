@@ -1,0 +1,19 @@
+# Theory-practice gap experiment for the existing Figure 3 / 1024-agent
+# reproduction-variant scene. All data, graph, support, OT, eta, round, and
+# worker settings are inherited from the base config; only gossip depth varies.
+base_config: configs/decentralized_baseline_objective_curves_1024.yaml
+output_dir: outputs/theory_increasing_gossip_depth_1024
+claim_tier: reproduction_variant
+requested_change: gossip_depth_schedule_only
+
+seeds: [3407, 3419, 3431, 3443, 3457]
+
+variants:
+  - name: fixed_s3
+    schedule: constant
+    gossip_steps: 3
+    description: Existing fixed-depth reference.
+  - name: increasing_log_squared
+    schedule: log_squared
+    gossip_steps: 3
+    formula: ceil((log(r + 2))^2), natural log, zero-based r
