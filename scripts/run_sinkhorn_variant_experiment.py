@@ -925,7 +925,7 @@ def _source_hashes(*, base_config: Path, variant_config: Path, source_archive: P
     return {
         "base_config": _artifact_record(base_config),
         "variant_config": _artifact_record(variant_config),
-        "reference_archive": _artifact_record(source_archive),
+        "reference_archive": _artifact_record(source_archive) if source_archive.is_file() else None,
         "baseline_runner": _artifact_record(RUNNER),
         "ot_solver": _artifact_record(OT_SOLVER_SOURCE),
         "core_runner": _artifact_record(CORE_RUNNER_SOURCE),
@@ -1249,7 +1249,6 @@ def run_experiment(
     for path in (
         base_config,
         variant_config,
-        source_archive,
         RUNNER,
         OT_SOLVER_SOURCE,
         CORE_RUNNER_SOURCE,

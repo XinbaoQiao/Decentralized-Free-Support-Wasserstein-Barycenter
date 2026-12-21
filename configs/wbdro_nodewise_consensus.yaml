@@ -88,6 +88,6 @@ downstream_wdro:
   gradient_clip_norm: 150.0
 compatibility_reference:
   snapshot_path: configs/references/wbdro_ieee_8910389_compatibility.json
-  snapshot_sha256: bb4a7143ecb62060d8e8ca495ce9b3c95bf5ae13a5feb58e498b5346da8eba8c
+  snapshot_sha256: 7f21aa385c378e66da5be2f0fe0def24abb7973cfb029a518bb607eb885b8c94
 output_dir: outputs/wbdro_nodewise_consensus
 figure_basename: wbdro_nodewise_consensus

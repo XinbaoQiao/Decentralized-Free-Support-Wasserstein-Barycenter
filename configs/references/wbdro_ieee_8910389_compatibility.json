@@ -3,6 +3,8 @@
   "reference_kind": "clean_room_adapter_stability_snapshot",
   "claim_scope": "deterministic stability of this clean-room adapter's mean-state Cooperative-DRO and mean-support Dec-WBDRO compatibility readouts only",
   "evidence_scope": "clean_room_adapter_stability_only",
+  "original_runner_sha256": "1b9e65d946a4e664e525f1efc39c613e4eff9dc50fda3da6c34bc91334ff3cd3",
+  "release_change": "Omit manuscript ZIP metadata. Numerical protocol and reference values unchanged.",
   "generator_scope": "current clean-room adapter implementation under the runner's frozen paper-setting protocol gate",
   "original_upstream_per_seed_artifact": null,
   "paper_exact_claim_allowed": false,
@@ -22,7 +24,7 @@
   "generator_source_bindings": [
     {
       "path": "scripts/run_wbdro_nodewise_consensus.py",
-      "sha256": "1b9e65d946a4e664e525f1efc39c613e4eff9dc50fda3da6c34bc91334ff3cd3"
+      "sha256": "d64a5efee155b348a533b5a18ff2065a82050d6e45cffdbb89b29b260451b171"
     },
     {
       "path": "src/decentralized_wb/least_squares_dro.py",

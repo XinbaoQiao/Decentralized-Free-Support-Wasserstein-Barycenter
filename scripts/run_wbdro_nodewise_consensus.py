@@ -1580,10 +1580,7 @@ def run(
             "blocking_inputs": reproduction_gate["blocking_inputs"],
             "proxy_inputs": reproduction_gate["proxy_inputs"],
             "source_files": _source_records(),
-            "paper_source_archive": _artifact_record(
-                PROJECT_ROOT
-                / "Decentralized_Free_Support_Wasserstein_Barycenter.zip"
-            ),
+            "paper_source_archive": None,
             "compatibility_reference_snapshot": compatibility.get(
                 "reference_artifact"
             ),
